@@ -36,11 +36,11 @@ function App() {
             <span>Mon patrimoine</span>
           </div>
           <nav className="nav">
-            <NavLink to="/" end>{I.synth}Synthèse</NavLink>
-            <NavLink to="/patrimoine">{I.patri}Patrimoine</NavLink>
-            <NavLink to="/objectifs">{I.goal}Objectifs</NavLink>
-            <NavLink to="/analyse">{I.analyse}Analyse</NavLink>
-            <NavLink to="/import">{I.import}Import Excel</NavLink>
+            <NavLink to="/" end>{I.synth}<span>Synthèse</span></NavLink>
+            <NavLink to="/patrimoine">{I.patri}<span>Patrimoine</span></NavLink>
+            <NavLink to="/objectifs">{I.goal}<span>Objectifs</span></NavLink>
+            <NavLink to="/analyse">{I.analyse}<span>Analyse</span></NavLink>
+            <NavLink to="/import">{I.import}<span className="lbl-long">Import Excel</span><span className="lbl-short">Import</span></NavLink>
           </nav>
           {DEMO && <div className="alert" style={{ margin: '12px 4px 0', fontSize: 12 }}>Démo en ligne : toutes les données sont fictives.</div>}
           <div className="sidebar-foot">
@@ -50,6 +50,11 @@ function App() {
           </div>
         </aside>
         <main className="main" key={version}>
+          <div className="mobile-head">
+            <span className="brand-mark"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 16l5-6 4 3 7-8"/></svg></span>
+            Mon patrimoine
+            {DEMO && <span className="pill flat" style={{ marginLeft: 'auto' }}>Démo fictive</span>}
+          </div>
           <Routes>
             <Route path="/" element={<Synthese />} />
             <Route path="/patrimoine" element={<Patrimoine />} />

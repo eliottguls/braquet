@@ -26,7 +26,8 @@ function Tip({ active, payload, label, rows }) {
 
 function dateTicks(data) {
   if (!data?.length) return undefined
-  const n = Math.min(6, data.length)
+  const narrow = typeof window !== 'undefined' && window.innerWidth < 768
+  const n = Math.min(narrow ? 4 : 6, data.length)
   return Array.from({ length: n }, (_, i) => data[Math.round(i * (data.length - 1) / Math.max(1, n - 1))].d)
 }
 
@@ -72,7 +73,7 @@ export function Donut({ rows, kind, size = 170, center, vertical = false }) {
   const data = (rows || []).filter((r) => (r.valeur || 0) > 0)
   if (!data.length) return <div className="muted small">Rien à répartir.</div>
   return (
-    <div className="row" style={{ gap: 20, alignItems: 'center', flexWrap: vertical ? 'wrap' : 'nowrap', justifyContent: vertical ? 'center' : undefined }}>
+    <div className="row donut-row" style={{ gap: 20, alignItems: 'center', flexWrap: vertical ? 'wrap' : 'nowrap', justifyContent: vertical ? 'center' : undefined }}>
       <div style={{ width: size, height: size, position: 'relative', flex: 'none' }}>
         <ResponsiveContainer>
           <PieChart>
@@ -155,7 +156,8 @@ export function GoalChart({ history, projection, target, height = 220 }) {
   const data = [...map.values()].sort((a, b) => a.x - b.x)
   if (!data.length) return null
   const x0 = data[0].x, x1 = data.at(-1).x
-  const ticks = Array.from({ length: 6 }, (_, i) => x0 + (i * (x1 - x0)) / 5)
+  const nt = typeof window !== 'undefined' && window.innerWidth < 768 ? 4 : 6
+  const ticks = Array.from({ length: nt }, (_, i) => x0 + (i * (x1 - x0)) / (nt - 1))
   const iso = (ms) => new Date(ms).toISOString().slice(0, 10)
   return (
     <>
