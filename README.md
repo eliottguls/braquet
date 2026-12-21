@@ -1,5 +1,61 @@
 # Mon patrimoine
 
-App locale et personnelle de suivi de patrimoine, inspirée de Finary, alimentée par un classeur Excel.
+App locale de suivi de patrimoine, inspirée de Finary : synthèse, comptes, positions consolidées, objectifs par poche, performance comparée à un indice. Elle se nourrit d'un classeur Excel et tourne sur ton PC, sans compte en ligne. Seuls les tickers partent sur Internet, pour récupérer les cours (Yahoo Finance).
 
-Le code arrive par une pile de pull requests : moteur de calcul, puis interface, puis démo GitHub Pages.
+## Lancer l'app (Windows)
+
+1. Installe [Python 3.11 ou plus récent](https://www.python.org/downloads/) en cochant **Add python.exe to PATH**.
+2. Double-clique sur `start.bat`. Au premier lancement, il installe les dépendances (une minute), puis ouvre http://127.0.0.1:8765.
+3. Dans **Import Excel**, dépose ton classeur ou colle son chemin pour le réimporter ensuite en un clic.
+
+Pour arrêter l'app, ferme la fenêtre noire. Sur macOS ou Linux : `./start.sh`.
+
+## Le classeur Excel
+
+Le modèle est dans `templates/Mon patrimoine - import.xlsx` (aussi téléchargeable depuis l'écran Import). L'onglet **Lisez-moi** explique chaque onglet. L'essentiel :
+
+| Onglet | Une ligne = |
+| --- | --- |
+| Comptes | un compte (id_compte, type, poche…) |
+| Opérations | un versement, achat, vente, dividende… sur un compte investi |
+| Soldes | le solde d'un livret ou d'un compte courant à une date |
+| Supports | un titre ou un fonds, avec son ticker Yahoo (ex. `CW8.PA`) |
+| Valeurs_manuelles | la valeur d'un fonds non coté ou d'un compte lue sur un relevé |
+| Objectifs | un objectif par poche |
+| Crédits | un prêt amortissable |
+| Hypothèses | les paramètres (dépenses, rendements, indice de référence…) |
+
+Un import est refusé tant qu'il reste une erreur, et les données précédentes sont conservées. Réimporter le même fichier ne crée pas de doublon : chaque import remplace toutes les données.
+
+## Ce que l'app calcule
+
+- **Valeur quotidienne** de chaque compte : liquidités + quantités × cours, ou dernier solde saisi.
+- **PRU** au coût moyen pondéré, frais d'achat inclus ; plus-values latentes et réalisées.
+- **Positions consolidées** : un même ETF sur plusieurs comptes apparaît une fois.
+- **Performance** pondérée dans le temps (TWR) et rendement annuel (TRI), comparés à l'indice de `indice_reference`.
+- **Performance par classe d'actifs**, et une période (7J, 1M, YTD, 1A, Tout) qui s'applique à tout l'écran.
+- **Objectifs** : progression, date estimée, versement et rendement nécessaires, leviers quand un objectif prend du retard.
+- **Crédits** : capital restant dû et échéancier.
+
+Si tu ne saisis que tes achats, l'app compte automatiquement les versements qui les ont financés. L'abondement est compté comme un gain, pas comme un versement personnel.
+
+## Développement
+
+```bash
+# backend (port 8765)
+cd backend && python -m uvicorn app.main:app --reload --port 8765
+# interface (port 5173, relayée vers l'API)
+cd frontend && npm install && npm run dev
+# tests du moteur de calcul
+cd backend && python -m pytest -q
+# jeu de données de démo (fictif)
+python tools/make_demo.py data/demo.xlsx
+# modèle Excel vierge
+python tools/build_template.py
+```
+
+`frontend/dist` est livré déjà construit : Node n'est nécessaire que pour modifier l'interface (`npm run build`).
+
+Structure : `backend/app/importer.py` (lecture et contrôles de l'Excel), `db.py` (DuckDB local dans `data/`), `engine.py` (tous les calculs), `prices.py` (cours en ligne), `main.py` (API). Interface React dans `frontend/src`.
+
+Les données personnelles (`data/`) sont exclues du dépôt Git.
