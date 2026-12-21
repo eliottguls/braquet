@@ -151,7 +151,7 @@ table.data tr.total td { font-weight: 650; }
   .lbl-long { display: none; }
   .lbl-short { display: inline; }
   .mobile-head { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-weight: 650; }
-  .main { padding: 14px 14px calc(88px + env(safe-area-inset-bottom)); }
+  .main { padding: calc(14px + env(safe-area-inset-top)) 14px calc(88px + env(safe-area-inset-bottom)); }
   .topbar { gap: 10px; margin-bottom: 14px; }
   .topbar h1 { font-size: 19px; }
   .topbar > .chips, .topbar > .select { width: 100%; }

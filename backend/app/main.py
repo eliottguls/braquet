@@ -4,6 +4,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import math
+import mimetypes
 import threading
 from pathlib import Path
 
@@ -18,6 +19,7 @@ from .engine import Engine, PERIODS
 from .importer import read_workbook
 
 ROOT = db.ROOT
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 TEMPLATE = ROOT / "templates" / "Mon patrimoine - import.xlsx"
 DIST = ROOT / "frontend" / "dist"
 
