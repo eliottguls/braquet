@@ -1,0 +1,86 @@
+import { createContext, useContext, useEffect, useState, useCallback } from 'react'
+
+// ---------- API
+export async function api(path, opts = {}) {
+  const res = await fetch(path, opts)
+  if (!res.ok) {
+    let msg = `Erreur ${res.status}`
+    try { msg = (await res.json()).detail || msg } catch { /* réponse non JSON */ }
+    throw new Error(msg)
+  }
+  return res.json()
+}
+
+export function useApi(path, deps = []) {
+  const [state, setState] = useState({ data: null, error: null, loading: true })
+  const load = useCallback(() => {
+    let alive = true
+    setState((s) => ({ ...s, loading: true }))
+    api(path)
+      .then((data) => alive && setState({ data, error: null, loading: false }))
+      .catch((error) => alive && setState((s) => ({ data: s.data, error, loading: false })))
+    return () => { alive = false }
+  }, [path])
+  useEffect(load, [load, ...deps])
+  return { ...state, reload: load }
+}
+
+// ---------- période et rafraîchissement globaux
+export const AppCtx = createContext(null)
+export const useApp = () => useContext(AppCtx)
+
+export const PERIODS = [
+  { id: '7J', label: '7J', long: 'sur 7 jours' },
+  { id: '1M', label: '1M', long: 'sur 1 mois' },
+  { id: 'YTD', label: 'YTD', long: 'depuis le 1er janvier' },
+  { id: '1A', label: '1A', long: 'sur 1 an' },
+  { id: 'TOUT', label: 'Tout', long: 'depuis le début' },
+]
+export const periodLong = (id) => PERIODS.find((p) => p.id === id)?.long || ''
+
+// ---------- formats
+const eur0 = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 })
+const eur2 = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const num = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 })
+
+export const fmtEur = (v, dec = 0) => (v == null ? '—' : (dec ? eur2 : eur0).format(v))
+export const fmtNum = (v) => (v == null ? '—' : num.format(v))
+export const fmtSigned = (v, dec = 0) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${(dec ? eur2 : eur0).format(Math.abs(v))}`)
+export const fmtPct = (v, signed = true) =>
+  v == null ? '—' : `${signed && v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`
+export const fmtDate = (iso, opts = { day: '2-digit', month: '2-digit', year: 'numeric' }) =>
+  iso ? new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR', opts) : '—'
+export const fmtMonth = (iso) => fmtDate(iso, { month: 'short', year: 'numeric' })
+export const tone = (v) => (v == null || Math.abs(v) < 0.005 ? 'flat' : v > 0 ? 'up' : 'down')
+
+export function untilLabel(iso) {
+  if (!iso) return null
+  const d = new Date(iso + 'T00:00:00'), now = new Date()
+  let m = (d.getFullYear() - now.getFullYear()) * 12 + d.getMonth() - now.getMonth()
+  if (m <= 0) return 'Échéance passée'
+  const y = Math.floor(m / 12); m %= 12
+  return 'Dans ' + [y ? `${y} an${y > 1 ? 's' : ''}` : '', m ? `${m} mois` : ''].filter(Boolean).join(' et ')
+}
+
+// ---------- couleurs : chaque entité garde sa couleur, quel que soit son rang
+export const SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263']
+const CLASS_COLORS = {
+  Actions: SERIES[0], Livrets: SERIES[1], 'Liquidités': SERIES[2], 'Fonds euros': SERIES[3],
+  Crypto: SERIES[4], Immobilier: SERIES[5], Obligations: SERIES[6], 'Monétaire': SERIES[7],
+  Or: '#a8946a', 'Non détaillé': '#6f6f6f', Autres: '#565656',
+}
+const POCHE_COLORS = { 'Sécurité': SERIES[2], Voiture: SERIES[1], Maison: SERIES[0], Retraite: SERIES[6], Plaisir: SERIES[4] }
+const CAT_COLORS = {
+  'Comptes bancaires': SERIES[2], Livrets: SERIES[1], "Comptes d'investissement": SERIES[0], 'Assurance-vie': SERIES[3],
+  'Épargne retraite et salariale': SERIES[6], Crypto: SERIES[4], Immobilier: SERIES[5], 'Crédits': '#dc3c3d', Autres: '#6f6f6f',
+}
+export const colorOf = (kind, name) =>
+  ({ classe: CLASS_COLORS, poche: POCHE_COLORS, categorie: CAT_COLORS }[kind]?.[name]) || '#6f6f6f'
+
+export const STATUS = {
+  Atteint: { color: '#0aac23', icon: '✓' },
+  'Dans les temps': { color: '#0aac23', icon: '↗' },
+  'En cours': { color: '#338ced', icon: '•' },
+  'En retard': { color: '#fbb315', icon: '!' },
+  'Sans cible': { color: '#9c9c9c', icon: '–' },
+}

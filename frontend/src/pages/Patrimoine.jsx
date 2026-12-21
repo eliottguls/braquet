@@ -1,0 +1,102 @@
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { useApi, useApp, fmtEur, fmtNum, fmtPct, periodLong, colorOf } from '../lib.js'
+import { PeriodChips, Delta, Empty, ErrorBox, IconDot } from '../components/ui.jsx'
+import { Sparkline } from '../components/charts.jsx'
+
+export default function Patrimoine() {
+  const { status } = useApp()
+  const [tab, setTab] = useState('comptes')
+  return (
+    <>
+      <div className="topbar"><h1>Patrimoine</h1><PeriodChips /></div>
+      {status && !status.donnees ? <Empty /> : (
+        <>
+          <div className="tabs" role="tablist">
+            <button role="tab" aria-selected={tab === 'comptes'} className={'tab' + (tab === 'comptes' ? ' on' : '')} onClick={() => setTab('comptes')}>Actifs et passifs</button>
+            <button role="tab" aria-selected={tab === 'positions'} className={'tab' + (tab === 'positions' ? ' on' : '')} onClick={() => setTab('positions')}>Positions</button>
+          </div>
+          {tab === 'comptes' ? <Comptes /> : <Positions />}
+        </>
+      )}
+    </>
+  )
+}
+
+function Comptes() {
+  const { period } = useApp()
+  const { data, error, loading } = useApi(`/api/accounts?period=${period}`)
+  return (
+    <div className={loading ? 'loading' : ''}>
+      <ErrorBox error={error} />
+      {data?.groupes.map((g) => (
+        <section key={g.categorie}>
+          <div className="group-head"><h3>{g.categorie}</h3><span className="num" style={{ fontWeight: 650 }}>{fmtEur(g.total)}</span></div>
+          {g.comptes.map((a) => (
+            <Link key={a.id} to={`/compte/${encodeURIComponent(a.id)}`} className="list-row">
+              <IconDot label={a.nom} color={colorOf('categorie', a.categorie)} />
+              <div>
+                <div style={{ fontWeight: 600 }}>{a.nom}</div>
+                <div className="muted small">{[a.type, a.etablissement, a.poche && `poche ${a.poche}`].filter(Boolean).join(' · ')}</div>
+              </div>
+              <div className="spark"><Sparkline data={a.serie} /></div>
+              <div className="right">
+                <div className="num" style={{ fontWeight: 650 }}>{fmtEur(a.valeur)}</div>
+                <div className="small">
+                  {a.plus_value != null
+                    ? <span title={`Plus-value ${periodLong(period)}, versements exclus`}><Delta value={a.plus_value} pct={a.plus_value_pct} /></span>
+                    : <span title={`Variation ${periodLong(period)}, versements inclus`}><Delta value={a.variation} /></span>}
+                </div>
+              </div>
+            </Link>
+          ))}
+        </section>
+      ))}
+    </div>
+  )
+}
+
+function Positions() {
+  const { period } = useApp()
+  const { data, error, loading } = useApi(`/api/positions?period=${period}`)
+  const [closed, setClosed] = useState({})
+  if (data && !data.groupes.length) return <div className="card muted">Aucune position : ajoute des achats dans l'onglet Opérations de l'Excel.</div>
+  return (
+    <div className={'stack' + (loading ? ' loading' : '')}>
+      <ErrorBox error={error} />
+      {data?.groupes.map((g) => (
+        <section key={g.classe} className="card">
+          <button className="spread" style={{ width: '100%', background: 'none', border: 0, cursor: 'pointer', padding: 0 }}
+            aria-expanded={!closed[g.classe]} onClick={() => setClosed((c) => ({ ...c, [g.classe]: !c[g.classe] }))}>
+            <span className="row"><span aria-hidden="true">{closed[g.classe] ? '▸' : '▾'}</span><strong>{g.classe}</strong><span className="muted small">{g.positions.length} position{g.positions.length > 1 ? 's' : ''}</span></span>
+            <span className="row"><span className="num" style={{ fontWeight: 650 }}>{fmtEur(g.total)}</span><Delta pct={g.variation_periode_pct} /></span>
+          </button>
+          {!closed[g.classe] && (
+            <div className="table-wrap" style={{ marginTop: 12 }}>
+              <table className="data">
+                <thead><tr>
+                  <th>Nom</th><th>Comptes</th><th className="r">Quantité</th><th className="r">PRU</th><th className="r">Prix actuel</th>
+                  <th className="r">Valeur</th><th className="r">Plus-value depuis l'achat</th><th className="r">Cours {periodLong(period)}</th>
+                </tr></thead>
+                <tbody>
+                  {g.positions.map((p) => (
+                    <tr key={p.isin}>
+                      <td><div style={{ fontWeight: 600 }}>{p.nom}</div><div className="muted small">{p.ticker || p.isin}</div></td>
+                      <td className="small">{p.comptes.map((c) => <Link key={c.id} to={`/compte/${encodeURIComponent(c.id)}`} className="pill flat" style={{ marginRight: 4 }}>{c.nom}</Link>)}</td>
+                      <td className="r">{fmtNum(p.quantite)}</td>
+                      <td className="r">{fmtEur(p.pru, 2)}</td>
+                      <td className="r" title={`Source : ${p.source_prix}`}>{fmtEur(p.prix_actuel, 2)}</td>
+                      <td className="r" style={{ fontWeight: 600 }}>{fmtEur(p.valeur)}</td>
+                      <td className="r"><Delta value={p.plus_value} pct={p.plus_value_pct} /></td>
+                      <td className="r">{fmtPct(p.variation_periode_pct)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      ))}
+    </div>
+  )
+}
