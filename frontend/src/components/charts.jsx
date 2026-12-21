@@ -1,5 +1,5 @@
 import {
-  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart,
+  Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, LineChart, Pie, PieChart,
   ResponsiveContainer, Sankey, Tooltip, XAxis, YAxis, ReferenceLine,
 } from 'recharts'
 import { fmtDate, fmtEur, fmtMonth, fmtPct, colorOf } from '../lib.js'
@@ -297,5 +297,40 @@ function SankeyInner({ data, width = 800, height = 340 }) {
       <Tooltip content={({ active, payload }) => active && payload?.[0] ? (
         <div className="tooltip"><span className="v num">{fmtEur(payload[0].value)}</span> <span className="muted">{payload[0].name}</span></div>) : null} />
     </Sankey>
+  )
+}
+
+export function FanChart({ data, target, height = 260 }) {
+  if (!data?.length) return null
+  const rows = data.map((d) => ({ ...d, band: [d.p10, d.p90] }))
+  // échelle centrée sur la cible et le scénario médian : le haut de l'éventail peut sortir du cadre
+  const maxMed = Math.max(...rows.map((r) => r.p50 || 0))
+  const top = Math.ceil(Math.max(maxMed * 1.15, (target || 0) * 1.6) / 50000) * 50000
+  const ticks = rows.filter((r) => r.annee % 10 === 0).map((r) => r.annee)
+  return (
+    <>
+      <div className="legend" style={{ marginBottom: 8 }}>
+        <span><i style={{ background: ACCENT }} />Scénario médian</span>
+        <span><i className="box" style={{ background: 'rgba(51,140,237,0.25)' }} />8 scénarios sur 10</span>
+        {target != null && <span><i style={{ background: '#0aac23' }} />Cible</span>}
+        <span className="muted">en euros d'aujourd'hui</span>
+      </div>
+      <ResponsiveContainer width="100%" height={height}>
+        <ComposedChart data={rows} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+          <CartesianGrid vertical={false} stroke={GRID} />
+          <XAxis dataKey="annee" ticks={ticks} tickFormatter={(y) => (y ? `+${y} ans` : 'Auj.')} tick={tick} axisLine={{ stroke: AXIS }} tickLine={false} />
+          <YAxis orientation="right" tick={tick} tickFormatter={kEur} axisLine={false} tickLine={false} width={64} domain={[0, top]} allowDataOverflow />
+          {target != null && <ReferenceLine y={target} stroke="#0aac23" strokeDasharray="4 4" />}
+          <Tooltip cursor={{ stroke: TEXT2, strokeWidth: 1 }} content={({ active, payload }) => active && payload?.length ? (
+            <div className="tooltip">
+              <div><span className="v num">{fmtEur(payload[0].payload.p50)}</span> <span className="muted">médian</span></div>
+              <div className="small muted">entre {fmtEur(payload[0].payload.p10)} et {fmtEur(payload[0].payload.p90)}</div>
+              <div className="small muted">dans {payload[0].payload.annee} ans</div>
+            </div>) : null} />
+          <Area dataKey="band" stroke="none" fill={ACCENT} fillOpacity={0.18} isAnimationActive={false} />
+          <Line dataKey="p50" stroke={ACCENT} strokeWidth={2} dot={false} isAnimationActive={false} />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </>
   )
 }
