@@ -184,3 +184,44 @@ export function GoalChart({ history, projection, target, height = 220 }) {
     </>
   )
 }
+
+export function FeesChart({ data, height = 220 }) {
+  if (!data?.length) return null
+  const ticks = data.filter((p) => p.annee % 5 === 0).map((p) => p.annee)
+  return (
+    <>
+      <div className="legend" style={{ marginBottom: 8 }}>
+        <span><i style={{ background: ACCENT }} />Sans frais</span>
+        <span><i style={{ background: '#e76624' }} />Avec tes frais actuels</span>
+      </div>
+      <ResponsiveContainer width="100%" height={height}>
+        <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+          <CartesianGrid vertical={false} stroke={GRID} />
+          <XAxis dataKey="annee" ticks={ticks} tickFormatter={(y) => (y ? `+${y} ans` : 'Auj.')} tick={tick} axisLine={{ stroke: AXIS }} tickLine={false} />
+          <YAxis orientation="right" tick={tick} tickFormatter={kEur} axisLine={false} tickLine={false} width={60} />
+          <Tooltip cursor={{ stroke: TEXT2, strokeWidth: 1 }} content={({ active, payload }) => (
+            <Tip active={active} payload={payload} rows={(p) => [
+              ...p.map((x) => ({ color: x.stroke, value: fmtEur(x.value), name: x.dataKey === 'sans_frais' ? 'Sans frais' : 'Avec tes frais' })),
+              { value: fmtEur((p[0]?.payload.sans_frais || 0) - (p[0]?.payload.avec_frais || 0)), name: `de frais cumulés, dans ${p[0]?.payload.annee} ans` },
+            ]} />)} />
+          <Line type="monotone" dataKey="sans_frais" stroke={ACCENT} strokeWidth={2} dot={false} isAnimationActive={false} />
+          <Line type="monotone" dataKey="avec_frais" stroke="#e76624" strokeWidth={2} dot={false} isAnimationActive={false} />
+        </LineChart>
+      </ResponsiveContainer>
+    </>
+  )
+}
+
+export function BarList({ rows }) {
+  if (!rows?.length) return <div className="muted small">Rien à afficher.</div>
+  return (
+    <div className="barlist">
+      {rows.map((r) => (
+        <div key={r.nom} className="barlist-row" title={`${r.nom} : ${fmtEur(r.valeur)}`}>
+          <div className="spread small"><span>{r.nom}</span><span className="num muted">{r.part?.toLocaleString('fr-FR')} %</span></div>
+          <div className="barlist-track"><div className="barlist-fill" style={{ width: `${Math.max(1, r.part || 0)}%` }} /></div>
+        </div>
+      ))}
+    </div>
+  )
+}

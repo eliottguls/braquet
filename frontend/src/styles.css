@@ -129,6 +129,12 @@ table.data tr.total td { font-weight: 650; }
 .mobile-head, .lbl-short { display: none; }
 .donut-row table { min-width: 0; }
 
+.barlist { display: flex; flex-direction: column; gap: 10px; }
+.barlist-track { height: 8px; border-radius: 4px; background: var(--grid); margin-top: 4px; overflow: hidden; }
+.barlist-fill { height: 100%; border-radius: 4px; background: var(--accent); }
+.level { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; white-space: nowrap; }
+.level i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+
 /* téléphone : < 768 px (jeton « medium » des viewports) */
 @media (max-width: 767.98px) {
   .app { display: block; }
@@ -173,6 +179,7 @@ table.data tr.total td { font-weight: 650; }
   .path-row { flex-wrap: wrap !important; }
   .path-row .btn { flex: 1 1 auto; }
   .group-head { margin-top: 18px; }
+  .card-title { flex-direction: column; align-items: flex-start; gap: 2px; }
   .spread > .row { flex-wrap: nowrap; min-width: 0; }
   table.data th { white-space: normal; }
   td.r .row { flex-wrap: wrap; row-gap: 4px; }
