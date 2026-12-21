@@ -1,0 +1,15 @@
+# données personnelles : ne jamais versionner
+data/
+*.duckdb
+*.duckdb.wal
+# environnements
+.venv/
+node_modules/
+__pycache__/
+.pytest_cache/
+*.pyc
+.DS_Store
+
+# démo GitHub Pages (générée)
+frontend/public/demo-api/
+build-pages/
