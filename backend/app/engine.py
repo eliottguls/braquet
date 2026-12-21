@@ -438,7 +438,8 @@ class Engine:
         e = e or self.today
         tot = self.total_series(accs)
         v_s, v_e = float(tot.get(s, 0.0)), float(tot.get(e, 0.0))
-        flows_known = all(a.kind in ("operations", "vide") for a in accs if not a.is_liability)
+        assets = [a for a in accs if not a.is_liability]
+        flows_known = bool(assets) and all(a.kind in ("operations", "vide") for a in assets)
         net_flows = sum(float(a.ext_flows[(a.ext_flows.index > s) & (a.ext_flows.index <= e)].sum())
                         for a in accs if a.ext_flows is not None)
         out = {"debut": _r(v_s), "fin": _r(v_e), "variation": _r(v_e - v_s),
