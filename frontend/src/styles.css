@@ -130,6 +130,7 @@ table.data tr.total td { font-weight: 650; }
   .app { grid-template-columns: 1fr; }
   .sidebar { position: static; height: auto; flex-direction: row; overflow-x: auto; }
   .sidebar-foot, .brand span { display: none; }
+  .sidebar .alert { flex: none; align-self: center; white-space: nowrap; margin: 0 8px !important; padding: 6px 10px; }
   .main { padding: 16px; }
   .grid3, .grid2 { grid-template-columns: 1fr; }
   .list-row { grid-template-columns: 32px 1fr auto; }
