@@ -1,7 +1,21 @@
 import { createContext, useContext, useEffect, useState, useCallback } from 'react'
 
 // ---------- API
+// Démo GitHub Pages (VITE_DEMO=1) : pas de serveur, on lit des réponses figées.
+export const DEMO = import.meta.env.VITE_DEMO === '1'
+export const BASE = import.meta.env.BASE_URL || '/'
+
+function demoFile(path) {
+  const [p, q = ''] = path.split('?')
+  const params = [...new URLSearchParams(q).entries()].sort(([a], [b]) => a.localeCompare(b))
+  return `${BASE}demo-api/${p.replace(/^\/api\//, '').replaceAll('/', '__')}${params.map(([k, v]) => `__${k}-${v}`).join('')}.json`
+}
+
 export async function api(path, opts = {}) {
+  if (DEMO) {
+    if (opts.method && opts.method !== 'GET') throw new Error('Désactivé dans la démo en ligne : installe l\'app sur ton PC pour importer tes données.')
+    path = demoFile(path)
+  }
   const res = await fetch(path, opts)
   if (!res.ok) {
     let msg = `Erreur ${res.status}`

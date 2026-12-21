@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { api, useApi, useApp, fmtDate } from '../lib.js'
+import { api, useApi, useApp, fmtDate, DEMO, BASE } from '../lib.js'
 import { ErrorBox } from '../components/ui.jsx'
 
 export default function Import() {
@@ -32,7 +32,7 @@ export default function Import() {
   return (
     <>
       <div className="topbar"><h1>Import Excel</h1>
-        <div className="row"><a className="btn" href="/api/template">Télécharger le modèle vierge</a>
+        <div className="row"><a className="btn" href={DEMO ? `${BASE}modele-vierge.xlsx` : '/api/template'}>Télécharger le modèle vierge</a>
           <button className="btn" onClick={prices} disabled={busy}>Mettre à jour les cours</button></div></div>
       <div className="stack">
         <section className="card">
