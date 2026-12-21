@@ -153,7 +153,8 @@ def build_demo_workbook(out: Path, prices: dict[str, pd.Series], today: dt.date 
     # Hypothèses : valeurs fictives, écrites en dur (pas de formule à recalculer)
     ws = wb["Hypothèses"]
     demo_hyp = {"solde_mensuel_prevu": 1000, "epargne_voiture_budget": 200, "depenses_mensuelles": 1900,
-                "mois_securite": 3, "indice_reference": "CW8.PA", "volatilite_actions": 0.15}
+                "mois_securite": 3, "indice_reference": "CW8.PA", "volatilite_actions": 0.15,
+                "taux_retrait": 0.04}
     for r in range(2, ws.max_row + 1):
         key = ws.cell(row=r, column=1).value
         if key in demo_hyp:

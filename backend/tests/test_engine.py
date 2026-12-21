@@ -161,3 +161,12 @@ def test_budget_rules_totals_and_subscriptions():
     assert b["abonnements"][0]["prochain"].startswith("2026-05")
     assert len(b["tendance"]) == 4
 
+
+def test_simulation_without_volatility_matches_compound_growth():
+    t = tables(comptes=COMPTES[1:2], soldes=[{"date": D(2026, 1, 1), "id_compte": "LA", "solde": 10000}],
+               hypotheses=[{"cle": "inflation", "valeur": 0.0}, {"cle": "depenses_mensuelles", "valeur": 1000},
+                           {"cle": "taux_retrait", "valeur": 0.04}])
+    sim = Engine(t, today=D(2026, 1, 1)).simulation(versement=0, rendement=0.05, volatilite=0.0, annees=10, scenarios=50)
+    assert sim["serie"][10]["p50"] == pytest.approx(10000 * 1.05 ** 10, rel=1e-6)
+    assert sim["cible"] == pytest.approx(300000)
+    assert sim["proba"][-1]["proba"] == 0

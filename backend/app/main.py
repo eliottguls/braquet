@@ -184,6 +184,15 @@ def budget(mois: str | None = None):
     return engine().budget(mois)
 
 
+@app.get("/api/simulation")
+def simulation(versement: float | None = None, rendement: float | None = None, volatilite: float | None = None):
+    def pct(x):
+        return None if x is None else x / 100
+    if versement is not None and not (0 <= versement <= 100000):
+        raise HTTPException(400, "Versement hors limites.")
+    return engine().simulation(versement, pct(rendement), pct(volatilite))
+
+
 @app.get("/api/credits")
 def credits():
     return engine().credits()
