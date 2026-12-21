@@ -25,6 +25,8 @@ Le modèle est dans `templates/Mon patrimoine - import.xlsx` (aussi télécharge
 | Valeurs_manuelles | la valeur d'un fonds non coté ou d'un compte lue sur un relevé |
 | Objectifs | un objectif par poche |
 | Crédits | un prêt amortissable |
+| Mouvements | une ligne du relevé du compte courant (date, libellé, montant signé) |
+| Règles | un mot-clé du libellé et la catégorie qu'il donne |
 | Hypothèses | les paramètres (dépenses, rendements, indice de référence…) |
 
 Un import est refusé tant qu'il reste une erreur, et les données précédentes sont conservées. Réimporter le même fichier ne crée pas de doublon : chaque import remplace toutes les données.
@@ -38,6 +40,8 @@ Un import est refusé tant qu'il reste une erreur, et les données précédentes
 - **Performance par classe d'actifs**, et une période (7J, 1M, YTD, 1A, Tout) qui s'applique à tout l'écran.
 - **Objectifs** : progression, date estimée, versement et rendement nécessaires, leviers quand un objectif prend du retard.
 - **Crédits** : capital restant dû et échéancier.
+- **Frais et diversification** : coût des frais sur 30 ans par support et par enveloppe, répartition par zone, secteur et taille.
+- **Budget** : chaque mouvement est classé par la première règle dont le mot-clé apparaît dans le libellé (une catégorie saisie à la main l'emporte). Revenus, dépenses, épargne, reste du mois, flux, tendance sur 12 mois et abonnements détectés (même libellé, montant stable, environ tous les mois).
 
 Si tu ne saisis que tes achats, l'app compte automatiquement les versements qui les ont financés. L'abondement est compté comme un gain, pas comme un versement personnel.
 
