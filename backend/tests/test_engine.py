@@ -108,3 +108,34 @@ def test_goal_status_and_needed_payment():
     assert g["versement_necessaire"] == pytest.approx(250)
     assert g["statut"] == "Dans les temps"
     assert g["mois_couverts"] == 0.5
+
+
+def test_fees_scanner():
+    t = tables(comptes=[{"id_compte": "AV", "nom": "AV", "type": "Assurance-vie", "frais_enveloppe": 0.006}],
+               supports=[{"isin": "X1", "nom": "Fonds", "classe": "action", "ter": 0.01, "cours_auto": "non"}],
+               operations=[{"date": D(2026, 1, 2), "id_compte": "AV", "type": "dépôt", "montant": 10000},
+                           {"date": D(2026, 1, 2), "id_compte": "AV", "type": "achat", "isin": "X1", "quantite": 100,
+                            "prix_unitaire": 100, "montant": 10000}],
+               hypotheses=[{"cle": "rendement_actions", "valeur": 0.05}, {"cle": "frais_etf", "valeur": 0.002}])
+    f = Engine(t, today=D(2026, 2, 1)).fees()
+    assert f["capital"] == pytest.approx(10000)
+    assert f["frais_annuels"] == pytest.approx(100 + 60)      # TER 1 % + enveloppe 0,6 %
+    assert f["taux_moyen"] == pytest.approx(1.6)
+    fund = next(x for x in f["lignes"] if x["type"] == "support")
+    assert fund["niveau"] == "élevé"
+    assert fund["economie_possible"] == pytest.approx(10000 * ((1.05 - 0.002) ** 30 - (1.05 - 0.01) ** 30), rel=1e-6)
+    assert f["projection"][30]["sans_frais"] > f["projection"][30]["avec_frais"]
+
+
+def test_diversification_weights():
+    t = tables(comptes=COMPTES[:1], supports=[
+        {"isin": "A", "nom": "Monde", "classe": "action", "zone": "Monde", "cours_auto": "non"},
+        {"isin": "B", "nom": "Émergents", "classe": "action", "zone": "Émergents", "cours_auto": "non"}],
+        operations=[{"date": D(2026, 1, 2), "id_compte": "PEA", "type": "achat", "isin": "A", "quantite": 3, "prix_unitaire": 100, "montant": 300},
+                    {"date": D(2026, 1, 2), "id_compte": "PEA", "type": "achat", "isin": "B", "quantite": 1, "prix_unitaire": 100, "montant": 100}])
+    d = Engine(t, today=D(2026, 1, 31)).diversification()
+    assert [z["nom"] for z in d["zones"]] == ["Monde", "Émergents"]
+    assert d["zones"][0]["part"] == 75.0
+    assert d["plus_grosse_ligne"]["part"] == 75.0
+    assert d["lignes_equivalentes"] == pytest.approx(1 / (0.75 ** 2 + 0.25 ** 2), abs=0.05)
+    assert d["secteurs"][0]["nom"] == "Non renseigné"

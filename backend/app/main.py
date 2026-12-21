@@ -167,6 +167,16 @@ def analysis(period: str = "TOUT"):
     return engine().analysis(_period(period))
 
 
+@app.get("/api/fees")
+def fees():
+    return engine().fees()
+
+
+@app.get("/api/diversification")
+def diversification():
+    return engine().diversification()
+
+
 @app.get("/api/credits")
 def credits():
     return engine().credits()

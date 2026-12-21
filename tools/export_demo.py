@@ -49,7 +49,7 @@ db.set_meta("prices_refreshed", pd.Timestamp.now().isoformat(timespec="seconds")
 
 client = TestClient(main.app)
 periods = ["7J", "1M", "YTD", "1A", "TOUT"]
-urls = ["/api/status", "/api/goals", "/api/imports", "/api/credits"]
+urls = ["/api/status", "/api/goals", "/api/imports", "/api/credits", "/api/fees", "/api/diversification"]
 urls += [f"/api/summary?view={v}&period={p}" for v in ("net", "brut", "financier") for p in periods]
 urls += [f"/api/{e}?period={p}" for e in ("accounts", "positions", "analysis") for p in periods]
 ids = [r["id_compte"] for r in tables["comptes"].to_dict("records")]
