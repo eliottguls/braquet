@@ -179,6 +179,11 @@ def diversification():
     return engine().diversification()
 
 
+@app.get("/api/budget")
+def budget(mois: str | None = None):
+    return engine().budget(mois)
+
+
 @app.get("/api/credits")
 def credits():
     return engine().credits()

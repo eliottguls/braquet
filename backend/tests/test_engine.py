@@ -139,3 +139,25 @@ def test_diversification_weights():
     assert d["plus_grosse_ligne"]["part"] == 75.0
     assert d["lignes_equivalentes"] == pytest.approx(1 / (0.75 ** 2 + 0.25 ** 2), abs=0.05)
     assert d["secteurs"][0]["nom"] == "Non renseigné"
+
+
+def test_budget_rules_totals_and_subscriptions():
+    mv = []
+    for m in range(1, 5):
+        mv += [{"date": D(2026, m, 1), "id_compte": "C", "libelle": "VIR SALAIRE", "montant": 2000},
+               {"date": D(2026, m, 5), "id_compte": "C", "libelle": f"PRLV NETFLIX {m:02d}/2026", "montant": -13.49},
+               {"date": D(2026, m, 10), "id_compte": "C", "libelle": "CB SUPERMARCHE", "montant": -[300, 180, 420, 300.0][m - 1]},
+               {"date": D(2026, m, 12), "id_compte": "C", "libelle": "VIR VERS PEA", "montant": -500, "categorie": "Épargne"}]
+    t = tables(comptes=[{"id_compte": "C", "nom": "Courant", "type": "Compte courant"}], mouvements=mv,
+               regles=[{"mot_cle": "salaire", "categorie": "Revenus"}, {"mot_cle": "netflix", "categorie": "Loisirs", "sous_categorie": "Streaming"},
+                       {"mot_cle": "supermarche", "categorie": "Alimentation"}])
+    b = Engine(t, today=D(2026, 4, 20)).budget()
+    assert b["mois"] == "2026-04"
+    assert b["revenus"] == 2000 and b["depenses"] == pytest.approx(313.49) and b["epargne"] == 500  # avril : 300 de courses
+    assert b["restant"] == pytest.approx(2000 - 313.49)
+    assert [c["nom"] for c in b["categories"]] == ["Alimentation", "Loisirs"]
+    assert b["abonnements"][0]["montant_mensuel"] == pytest.approx(13.49)
+    assert [a["nom"] for a in b["abonnements"]] == ["PRLV NETFLIX 04/2026"]
+    assert b["abonnements"][0]["prochain"].startswith("2026-05")
+    assert len(b["tendance"]) == 4
+
