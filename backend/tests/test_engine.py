@@ -217,3 +217,20 @@ def test_rebalance_fills_gaps_without_selling():
     assert lines["Actions"]["a_placer"] == pytest.approx(1000)
     assert lines["Livrets"]["a_placer"] == pytest.approx(0)
     assert lines["Actions"]["ecart"] == pytest.approx(-10)
+
+
+def test_security_history_and_running_pru():
+    t = tables(comptes=COMPTES[:1], supports=SUPPORTS, operations=[
+        {"date": D(2026, 1, 2), "id_compte": "PEA", "type": "achat", "isin": "X1", "quantite": 10, "prix_unitaire": 100, "montant": 1000},
+        {"date": D(2026, 2, 2), "id_compte": "PEA", "type": "achat", "isin": "X1", "quantite": 10, "prix_unitaire": 120, "montant": 1200},
+        {"date": D(2026, 3, 2), "id_compte": "PEA", "type": "vente", "isin": "X1", "quantite": 5, "prix_unitaire": 130, "montant": 650},
+    ])
+    r = Engine(t, today=D(2026, 3, 31)).security("X1", "TOUT")
+    assert r["quantite"] == pytest.approx(15)
+    assert r["pru"] == pytest.approx(110)
+    assert [o["type"] for o in r["operations"]] == ["vente", "achat", "achat"]
+    pts = {p["d"]: p["pru"] for p in r["serie"]}
+    assert pts["2026-01-02"] == pytest.approx(100)
+    assert pts["2026-02-02"] == pytest.approx(110)      # (1000 + 1200) / 20
+    assert pts["2026-03-02"] == pytest.approx(110)      # une vente ne change pas le PRU
+    assert Engine(t, today=D(2026, 3, 31)).security("INCONNU", "TOUT") is None
