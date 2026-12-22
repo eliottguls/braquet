@@ -2,11 +2,12 @@ import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, LineChart, Pie, PieChart,
   ResponsiveContainer, Sankey, Tooltip, XAxis, YAxis, ReferenceLine,
 } from 'recharts'
-import { fmtDate, fmtEur, fmtMonth, fmtPct, colorOf } from '../lib.js'
+import { fmtDate, fmtEur, fmtMonth, fmtPct, colorOf, isDiscret, ACCENT } from '../lib.js'
 
-const AXIS = '#474747', GRID = '#303030', TEXT2 = '#9c9c9c', ACCENT = '#338ced'
+// mêmes valeurs que les jetons de styles.css ; ACCENT (laiton) = la série « moi »
+const AXIS = '#4a585e', GRID = '#2b373d', TEXT2 = '#9aa6a8', TEXT = '#eceeea'
 const tick = { fill: TEXT2, fontSize: 11.5 }
-const kEur = (v) => Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} k€` : `${Math.round(v)} €`
+const kEur = (v) => isDiscret() ? '•••' : Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} k€` : `${Math.round(v)} €`
 
 function Tip({ active, payload, label, rows }) {
   if (!active || !payload?.length) return null
@@ -108,7 +109,7 @@ export function CompareChart({ data, indexName, height = 240 }) {
     <>
       <div className="legend" style={{ marginBottom: 8 }}>
         <span><i style={{ background: ACCENT }} />Mon portefeuille</span>
-        {hasIdx && <span><i style={{ background: '#e76624' }} />{indexName || 'Indice'}</span>}
+        {hasIdx && <span><i style={{ background: '#338ced' }} />{indexName || 'Indice'}</span>}
         <span className="muted">base 100 au début de la période</span>
       </div>
       <ResponsiveContainer width="100%" height={height}>
@@ -121,7 +122,7 @@ export function CompareChart({ data, indexName, height = 240 }) {
             color: x.stroke, value: fmtPct(x.value - 100), name: x.dataKey === 'moi' ? 'Mon portefeuille' : (indexName || 'Indice'),
           }))} />} />
           <Line type="monotone" dataKey="moi" stroke={ACCENT} strokeWidth={2} dot={false} isAnimationActive={false} />
-          {hasIdx && <Line type="monotone" dataKey="indice" stroke="#e76624" strokeWidth={2} dot={false} isAnimationActive={false} />}
+          {hasIdx && <Line type="monotone" dataKey="indice" stroke="#338ced" strokeWidth={2} dot={false} isAnimationActive={false} />}
         </LineChart>
       </ResponsiveContainer>
     </>
@@ -255,7 +256,7 @@ export function TrendBars({ data, height = 220 }) {
 
 function SankeyNode({ x, y, width, height, payload, containerWidth }) {
   const name = payload.name
-  const color = name === 'Budget du mois' ? '#9c9c9c' : payload.depth === 0 ? '#0aac23' : colorOf('budget', name)
+  const color = name === 'Budget du mois' ? TEXT2 : payload.depth === 0 ? '#0aac23' : colorOf('budget', name)
   const right = x + width + 6 < containerWidth - 80
   // sur téléphone, le nom et le montant passent sur deux lignes pour tenir entre deux colonnes
   const narrow = containerWidth < 560
@@ -266,12 +267,12 @@ function SankeyNode({ x, y, width, height, payload, containerWidth }) {
     <g>
       <rect x={x} y={y} width={width} height={Math.max(2, height)} rx={2} fill={color} />
       {height > 9 && (narrow && payload.depth < 2 ? (
-        <text x={lx} y={cy - 3} textAnchor={right ? 'start' : 'end'} fontSize={11.5} fill="#efefef">
-          {label}<tspan x={lx} dy={15} fill="#9c9c9c">{fmtEur(payload.value)}</tspan>
+        <text x={lx} y={cy - 3} textAnchor={right ? 'start' : 'end'} fontSize={11.5} fill={TEXT}>
+          {label}<tspan x={lx} dy={15} fill={TEXT2}>{fmtEur(payload.value)}</tspan>
         </text>
       ) : (
-        <text x={lx} y={cy + 4} textAnchor={right ? 'start' : 'end'} fontSize={11.5} fill="#efefef">
-          {label} <tspan fill="#9c9c9c">{fmtEur(payload.value)}</tspan>
+        <text x={lx} y={cy + 4} textAnchor={right ? 'start' : 'end'} fontSize={11.5} fill={TEXT}>
+          {label} <tspan fill={TEXT2}>{fmtEur(payload.value)}</tspan>
         </text>
       ))}
     </g>
@@ -293,7 +294,7 @@ function SankeyInner({ data, width = 800, height = 340 }) {
   return (
     <Sankey width={width} height={height} data={data} nodePadding={14} nodeWidth={8} iterations={32}
       margin={{ top: 8, right: narrow ? 122 : 130, bottom: 8, left: 8 }}
-      link={{ stroke: '#338ced', strokeOpacity: 0.18 }} node={(props) => <SankeyNode {...props} containerWidth={width} />}>
+      link={{ stroke: ACCENT, strokeOpacity: 0.16 }} node={(props) => <SankeyNode {...props} containerWidth={width} />}>
       <Tooltip content={({ active, payload }) => active && payload?.[0] ? (
         <div className="tooltip"><span className="v num">{fmtEur(payload[0].value)}</span> <span className="muted">{payload[0].name}</span></div>) : null} />
     </Sankey>

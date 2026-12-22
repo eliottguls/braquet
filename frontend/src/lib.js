@@ -57,9 +57,15 @@ const eur0 = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR'
 const eur2 = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const num = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 })
 
-export const fmtEur = (v, dec = 0) => (v == null ? '—' : (dec ? eur2 : eur0).format(v))
+// ---------- mode discret : les montants en euros sont masqués, les pourcentages restent visibles
+const HIDDEN = '•••\u202f€'
+let discret = false
+export const setDiscret = (v) => { discret = !!v }
+export const isDiscret = () => discret
+
+export const fmtEur = (v, dec = 0) => (v == null ? '—' : discret ? HIDDEN : (dec ? eur2 : eur0).format(v))
 export const fmtNum = (v) => (v == null ? '—' : num.format(v))
-export const fmtSigned = (v, dec = 0) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${(dec ? eur2 : eur0).format(Math.abs(v))}`)
+export const fmtSigned = (v, dec = 0) => (v == null ? '—' : discret ? HIDDEN : `${v > 0 ? '+' : v < 0 ? '−' : ''}${(dec ? eur2 : eur0).format(Math.abs(v))}`)
 export const fmtPct = (v, signed = true) =>
   v == null ? '—' : `${signed && v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u202f%`
 export const fmtDate = (iso, opts = { day: '2-digit', month: '2-digit', year: 'numeric' }) =>
@@ -83,6 +89,8 @@ const CLASS_COLORS = {
   Crypto: SERIES[4], Immobilier: SERIES[5], Obligations: SERIES[6], 'Monétaire': SERIES[7],
   Or: '#a8946a', 'Non détaillé': '#6f6f6f', Autres: '#565656',
 }
+export const ACCENT = '#d9ae3f'
+
 const POCHE_COLORS = { 'Sécurité': SERIES[2], Voiture: SERIES[1], Maison: SERIES[0], Retraite: SERIES[6], Plaisir: SERIES[4] }
 const CAT_COLORS = {
   'Comptes bancaires': SERIES[2], Livrets: SERIES[1], "Comptes d'investissement": SERIES[0], 'Assurance-vie': SERIES[3],
@@ -104,5 +112,5 @@ export const STATUS = {
   'Dans les temps': { color: '#0aac23', icon: '↗' },
   'En cours': { color: '#338ced', icon: '•' },
   'En retard': { color: '#fbb315', icon: '!' },
-  'Sans cible': { color: '#9c9c9c', icon: '–' },
+  'Sans cible': { color: '#9aa6a8', icon: '–' },
 }
