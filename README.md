@@ -30,6 +30,19 @@ Le modèle est dans `templates/Mon patrimoine - import.xlsx` (aussi télécharge
 | Allocation_cible | la part visée pour une classe d'actifs (facultatif, total 100 %) |
 | Hypothèses | les paramètres (dépenses, rendements, indice de référence…) |
 
+### Relevés CSV
+
+Plutôt que de recopier tes opérations, exporte-les en CSV depuis l'espace client de ta banque ou de ton courtier et ajoute-les depuis l'écran Import (ou dépose-les toi-même) :
+
+```
+Mon patrimoine - import.xlsx
+Relevés/
+  COURANT/   relevé de compte courant : date, libellé, montant (ou débit et crédit) → Budget
+  PEA/       historique du courtier : date, opération, ISIN, quantité, cours, frais → Opérations
+```
+
+Le nom du sous-dossier est l'`id_compte`. Les formats français courants sont reconnus (séparateur `;`, virgule décimale, Windows-1252, lignes d'en-tête avant le tableau, colonnes Débit et Crédit). Des exports qui se recouvrent ne créent pas de doublon. La catégorie donnée par la banque sert quand aucune de tes Règles ne correspond. Un titre inconnu est ajouté aux Supports sans cours automatique : complète son ticker et sa classe.
+
 Un import est refusé tant qu'il reste une erreur, et les données précédentes sont conservées. Réimporter le même fichier ne crée pas de doublon : chaque import remplace toutes les données.
 
 ## Ce que l'app calcule

@@ -56,6 +56,7 @@ export default function Import() {
         </section>
         <ErrorBox error={err} />
         {report && <Report r={report} />}
+        <Releves onImported={(r) => { setReport(r); history.reload(); if (r.ok !== false) bump() }} />
         <section className="card table-wrap">
           <h2>Historique des imports</h2>
           {history.data?.length ? (
@@ -90,6 +91,65 @@ function Report({ r }) {
           {r.cours.erreurs.length > 0 && <div className="alert" style={{ marginTop: 8 }}>{r.cours.erreurs.map((e) => `${e.ticker} : ${e.message}`).join(' · ')}</div>}
         </div>
       )}
+    </section>
+  )
+}
+
+const GENRE = { mouvements: 'Mouvements (Budget)', operations: 'Opérations de bourse' }
+
+function Releves({ onImported }) {
+  const { data, reload } = useApi(DEMO ? '/api/status' : '/api/releves')
+  const [compte, setCompte] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [msg, setMsg] = useState(null)
+  const [err, setErr] = useState(null)
+  const file = useRef(null)
+  async function send() {
+    const f = file.current?.files?.[0]
+    if (!f || !compte) return
+    setBusy(true); setErr(null); setMsg(null)
+    try {
+      const fd = new FormData(); fd.append('compte', compte); fd.append('file', f)
+      const r = await api('/api/releves', { method: 'POST', body: fd })
+      setMsg(`${r.fichier} : ${r.lignes} ligne${r.lignes > 1 ? 's' : ''} lue${r.lignes > 1 ? 's' : ''} (${GENRE[r.genre]}).${r.message ? ' ' + r.message : ''}`)
+      if (r.import) onImported(r.import)
+      if (file.current) file.current.value = ''
+      reload()
+    } catch (e) { setErr(e) } finally { setBusy(false) }
+  }
+  const files = DEMO ? [] : data?.fichiers || []
+  return (
+    <section className="card">
+      <h2>Relevés CSV de ta banque et de ton courtier</h2>
+      <p className="small muted" style={{ marginTop: 0 }}>
+        Exporte tes opérations en CSV depuis l'espace client de ta banque, puis ajoute-les ici. Un relevé de compte courant alimente le Budget ;
+        un historique de PEA ou de compte-titres (avec ISIN ou quantité) alimente les Opérations. Les exports qui se recouvrent ne créent pas de doublon.
+      </p>
+      {DEMO ? <div className="alert">Désactivé dans la démo en ligne : sur ton PC, les fichiers vont dans un dossier « Relevés » à côté de ton classeur, un sous-dossier par id_compte.</div> : <>
+        <div className="row path-row" style={{ flexWrap: 'nowrap' }}>
+          <label className="small" htmlFor="rl-compte">Compte</label>
+          <select id="rl-compte" className="select" value={compte} onChange={(e) => setCompte(e.target.value)} style={{ minWidth: 150 }}>
+            <option value="">Choisir…</option>
+            {(data?.comptes || []).map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <input ref={file} type="file" accept=".csv" aria-label="Fichier CSV" className="input" />
+          <button className="btn primary" onClick={send} disabled={busy || !compte}>{busy ? 'Ajout…' : 'Ajouter le relevé'}</button>
+        </div>
+        {msg && <div className="alert ok" style={{ marginTop: 12 }}>{msg}</div>}
+        <ErrorBox error={err} />
+        <p className="small muted">Dossier : <span className="num">{data?.dossier}</span>. Tu peux aussi y déposer les fichiers à la main (un sous-dossier par id_compte), puis réimporter.</p>
+        {files.length > 0 && (
+          <div className="table-wrap">
+            <table className="data">
+              <thead><tr><th>Compte</th><th>Fichier</th><th className="hide-sm">Contenu</th><th className="r">Lignes</th><th className="r hide-sm">Période</th></tr></thead>
+              <tbody>{files.map((f) => (
+                <tr key={f.compte + f.fichier}><td>{f.compte}</td>
+                  <td>{f.fichier}{f.avertissements?.length > 0 && <div className="small" style={{ color: 'var(--warning)' }}>{f.avertissements[0]}</div>}</td>
+                  <td className="hide-sm muted">{GENRE[f.genre] || 'illisible'}</td><td className="r">{f.lignes}</td>
+                  <td className="r hide-sm">{f.debut ? `${fmtDate(f.debut)} au ${fmtDate(f.fin)}` : '—'}</td></tr>))}</tbody>
+            </table>
+          </div>)}
+      </>}
     </section>
   )
 }

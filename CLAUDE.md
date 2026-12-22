@@ -23,4 +23,4 @@ App locale perso de suivi de patrimoine (clone de Finary), alimentée par un cla
 - Ne jamais versionner `data/` (données personnelles).
 
 ## Prochaines étapes (V2)
-Serveur MCP local, import direct des relevés CSV de la banque, historique des cours par titre. Déjà faits : scanner de frais, diversification, budget, simulateur Monte-Carlo, dividendes, rééquilibrage, fiscalité latente, bilan PDF, mode discret.
+Connecteur bancaire DSP2 (Enable Banking, mode restreint gratuit pour ses propres comptes), serveur MCP local, historique des cours par titre. Déjà faits : relevés CSV (dossier Relevés/<id_compte>), scanner de frais, diversification, budget, simulateur Monte-Carlo, dividendes, rééquilibrage, fiscalité latente, bilan PDF, mode discret.
