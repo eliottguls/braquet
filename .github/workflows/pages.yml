@@ -31,7 +31,7 @@ jobs:
         env:
           VITE_DEMO: '1'
           VITE_BASE: /${{ github.event.repository.name }}/
-      - run: cp "templates/Mon patrimoine - import.xlsx" build-pages/modele-vierge.xlsx
+      - run: cp "templates/Braquet - import.xlsx" build-pages/modele-vierge.xlsx
       - uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}

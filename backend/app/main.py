@@ -21,7 +21,7 @@ from .importer import read_workbook
 
 ROOT = db.ROOT
 mimetypes.add_type("application/manifest+json", ".webmanifest")
-TEMPLATE = ROOT / "templates" / "Mon patrimoine - import.xlsx"
+TEMPLATE = ROOT / "templates" / "Braquet - import.xlsx"
 DIST = ROOT / "frontend" / "dist"
 
 def _clean(o):
@@ -47,7 +47,7 @@ class CleanJSON(JSONResponse):
         return json.dumps(_clean(content), ensure_ascii=False, separators=(",", ":")).encode("utf-8")
 
 
-app = FastAPI(title="Mon patrimoine", docs_url="/api/docs", openapi_url="/api/openapi.json",
+app = FastAPI(title="Braquet", docs_url="/api/docs", openapi_url="/api/openapi.json",
               default_response_class=CleanJSON)
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])

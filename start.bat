@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title Mon patrimoine
+title Braquet
 where python >nul 2>nul
 if errorlevel 1 (
   echo Python 3.11 ou plus recent est requis : https://www.python.org/downloads/

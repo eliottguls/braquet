@@ -85,7 +85,7 @@ export default function Bilan() {
               </section>
             )}
           </div>
-          <footer className="report-foot muted small">Établi par l'app Mon patrimoine à partir du classeur importé. Cours de bourse du {status?.cours_mis_a_jour ? fmtDate(status.cours_mis_a_jour.slice(0, 10)) : '—'}. Estimations, pas un conseil financier.</footer>
+          <footer className="report-foot muted small">Établi par Braquet à partir du classeur importé. Cours de bourse du {status?.cours_mis_a_jour ? fmtDate(status.cours_mis_a_jour.slice(0, 10)) : '—'}. Estimations, pas un conseil financier.</footer>
         </article>
       )}
     </>

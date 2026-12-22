@@ -48,7 +48,7 @@ export default function Import() {
           <div style={{ marginTop: 16 }}>
             <label className="small muted" htmlFor="xlsx-path">Ou retiens son emplacement sur ton PC pour le réimporter en un clic</label>
             <div className="row path-row" style={{ marginTop: 6, flexWrap: 'nowrap' }}>
-              <input id="xlsx-path" className="input" placeholder="C:\Users\…\Documents\Mon patrimoine - import.xlsx" value={path} onChange={(e) => setPath(e.target.value)} />
+              <input id="xlsx-path" className="input" placeholder="C:\Users\…\Documents\Braquet - import.xlsx" value={path} onChange={(e) => setPath(e.target.value)} />
               <button className="btn" onClick={fromPath} disabled={busy || !path.trim()}>Importer</button>
               <button className="btn primary" onClick={reload} disabled={busy || !status?.fichier_excel}>Réimporter</button>
             </div>

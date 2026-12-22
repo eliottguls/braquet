@@ -7,7 +7,7 @@ from openpyxl.comments import Comment
 import sys
 from pathlib import Path
 
-OUT = sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).resolve().parents[1] / "templates" / "Mon patrimoine - import.xlsx")
+OUT = sys.argv[1] if len(sys.argv) > 1 else str(Path(__file__).resolve().parents[1] / "templates" / "Braquet - import.xlsx")
 # Modèle vierge : aucune donnée personnelle, les valeurs propres à chacun restent vides.
 PERSONAL = {"solde_mensuel_prevu", "epargne_voiture_budget", "depenses_mensuelles", "revenu_net_imposable",
             "tmi", "plafond_per", "tmi_retraite", "cet_jours", "cet_valeur_jour", "abondement_percol",
@@ -302,7 +302,7 @@ ws = wb.create_sheet("Lisez-moi", 0)
 ws.column_dimensions["A"].width = 20
 for col in "BCDEFGHIJ":
     ws.column_dimensions[col].width = 16
-ws["A1"] = "Mon patrimoine : fichier d'import"
+ws["A1"] = "Braquet : fichier d'import"
 ws["A1"].font = TITLE
 ws["A2"] = ("Ce classeur alimente l'app locale. Une ligne = un fait ; on ajoute des lignes, "
             "on ne réécrit pas le passé.")
