@@ -30,7 +30,7 @@ jobs:
         working-directory: frontend
         env:
           VITE_DEMO: '1'
-          VITE_BASE: /${{ github.event.repository.name }}/
+          VITE_BASE: ./  # chemins relatifs : le site marche quel que soit le nom du dépôt
       - run: cp "templates/Braquet - import.xlsx" build-pages/modele-vierge.xlsx
       - uses: peaceiris/actions-gh-pages@v4
         with:
