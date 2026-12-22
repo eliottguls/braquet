@@ -193,6 +193,11 @@ def simulation(versement: float | None = None, rendement: float | None = None, v
     return engine().simulation(versement, pct(rendement), pct(volatilite))
 
 
+@app.get("/api/dividends")
+def dividends():
+    return engine().dividends()
+
+
 @app.get("/api/credits")
 def credits():
     return engine().credits()

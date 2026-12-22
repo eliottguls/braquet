@@ -15,7 +15,8 @@ from openpyxl import load_workbook
 ROOT = Path(__file__).resolve().parents[1]
 TEMPLATE = ROOT / "templates" / "Mon patrimoine - import.xlsx"
 START = dt.date(2025, 1, 2)
-TICKERS = {"CW8.PA": (480.0, 0.00045, 0.009), "PAEEM.PA": (22.0, 0.0002, 0.011), "ESE.PA": (24.0, 0.0005, 0.010)}
+TICKERS = {"CW8.PA": (480.0, 0.00045, 0.009), "PAEEM.PA": (22.0, 0.0002, 0.011), "ESE.PA": (24.0, 0.0005, 0.010),
+           "RDT.PA": (38.0, 0.0001, 0.008)}
 
 
 def synthetic_prices(today: dt.date | None = None, seed: int = 7) -> dict[str, pd.Series]:
@@ -71,6 +72,7 @@ def build_demo_workbook(out: Path, prices: dict[str, pd.Series], today: dt.date 
         ["FR0013412020", "PAEEM.PA", "ETF Émergents (démo)", "action", 0.003, "Émergents", "Diversifié", "Grande", "EUR", "oui"],
         ["FR0011550185", "ESE.PA", "ETF S&P 500 (démo)", "action", 0.0015, "États-Unis", "Diversifié", "Grande", "EUR", "oui"],
         ["XFCPE0000001", None, "FCPE Équilibre (démo)", "obligation", 0.009, "Europe", "Diversifié", None, "EUR", "non"],
+        ["FR00000DEMO1", "RDT.PA", "Action Rendement (démo)", "action", None, "France", "Énergie", "Grande", "EUR", "oui"],
     ])
     ops = []
     d, i = D(2025, 1, 6), 0
@@ -89,6 +91,21 @@ def build_demo_workbook(out: Path, prices: dict[str, pd.Series], today: dt.date 
         if when <= today:
             p = price_on(prices["ESE.PA"], when)
             ops.append([when, "CTO", typ, "FR0011550185", q, p, round(q * p, 2), 2.0, "EUR", None])
+    # action fictive à dividende trimestriel : 0,55 € par action
+    held = 0
+    for when, q in ((D(2025, 2, 3), 40), (D(2026, 5, 4), 20)):
+        if when <= today:
+            p = price_on(prices["RDT.PA"], when)
+            ops.append([when, "CTO", "achat", "FR00000DEMO1", q, p, round(q * p, 2), 2.0, "EUR", None])
+    for y in (2025, 2026):
+        for mth in (4, 7, 10):
+            when = D(y, mth, 15)
+            if when > today:
+                continue
+            held = 40 + (20 if when >= D(2026, 5, 4) else 0)
+            ops.append([when, "CTO", "dividende", "FR00000DEMO1", None, None, round(held * 0.55, 2), None, "EUR", "Dividende trimestriel"])
+    if D(2026, 1, 15) <= today:
+        ops.append([D(2026, 1, 15), "CTO", "dividende", "FR00000DEMO1", None, None, 22.0, None, "EUR", "Dividende trimestriel"])
     if D(2026, 3, 20) <= today:
         ops.append([D(2026, 3, 20), "CTO", "dividende", "FR0011550185", None, None, 9.3, None, "EUR", None])
     if D(2026, 3, 5) <= today:

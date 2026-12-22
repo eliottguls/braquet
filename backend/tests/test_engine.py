@@ -170,3 +170,18 @@ def test_simulation_without_volatility_matches_compound_growth():
     assert sim["serie"][10]["p50"] == pytest.approx(10000 * 1.05 ** 10, rel=1e-6)
     assert sim["cible"] == pytest.approx(300000)
     assert sim["proba"][-1]["proba"] == 0
+
+
+def test_dividends_projection_uses_current_quantity():
+    t = tables(comptes=[{"id_compte": "CTO", "nom": "CTO", "type": "CTO"}], supports=SUPPORTS, operations=[
+        {"date": D(2025, 3, 3), "id_compte": "CTO", "type": "dépôt", "montant": 2000},
+        {"date": D(2025, 3, 3), "id_compte": "CTO", "type": "achat", "isin": "X1", "quantite": 10, "prix_unitaire": 50, "montant": 500},
+        {"date": D(2025, 6, 16), "id_compte": "CTO", "type": "dividende", "isin": "X1", "montant": 20},
+        {"date": D(2025, 9, 1), "id_compte": "CTO", "type": "achat", "isin": "X1", "quantite": 10, "prix_unitaire": 50, "montant": 500},
+    ])
+    d = Engine(t, today=D(2026, 1, 15)).dividends()
+    assert d["recu_12m"] == pytest.approx(20)
+    # 2 € par part, 20 parts détenues aujourd'hui, versé de nouveau en juin 2026
+    assert d["a_venir_12m"] == pytest.approx(40)
+    assert d["prochains"][0]["date"] == "2026-06-16"
+    assert d["titres"][0]["rendement"] == pytest.approx(40 / 1000 * 100)

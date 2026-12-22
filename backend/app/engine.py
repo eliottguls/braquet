@@ -1126,6 +1126,104 @@ class Engine:
                 "proba": proba, "serie": serie,
                 "proba_10_20_30": {str(k): next((p["proba"] for p in proba if p["annee"] == k), None) for k in (10, 20, 30)}}
 
+    # ------------------------------------------------------------------ dividendes
+    def dividends(self) -> dict:
+        """Dividendes reçus (opérations « dividende », nets de frais) et projection sur 12 mois.
+
+        Projection : chaque dividende des 12 derniers mois revient un an plus tard, au même montant
+        par part, multiplié par la quantité détenue aujourd'hui. Sans ISIN : même montant."""
+        t = self.today
+        y1 = t - pd.DateOffset(years=1)
+        recs = []
+        for a in self.accounts.values():
+            if a.kind != "operations":
+                continue
+            for o in a.ops:
+                if o["type"] != "dividende":
+                    continue
+                d = pd.Timestamp(o["date"])
+                isin = o["isin"] or None
+                held = None
+                if isin and a.qty is not None and isin in a.qty.columns:
+                    col = a.qty[isin]
+                    prev = col[col.index < d]
+                    held = float(prev.iloc[-1]) if len(prev) else float(col.get(d, 0.0) or 0.0)
+                now_q = a.positions.get(isin, {}).get("qty", 0.0) if isin else None
+                recs.append({"date": d, "compte": a.nom, "isin": isin, "montant": (o["montant"] or 0.0) - (o["frais"] or 0.0),
+                             "held": held, "now_q": now_q})
+        proj = []
+        for r in recs:
+            if r["date"] <= y1:
+                continue
+            if r["isin"]:
+                if not r["now_q"]:
+                    continue
+                amt = r["montant"] / r["held"] * r["now_q"] if r["held"] else r["montant"]
+            else:
+                amt = r["montant"]
+            proj.append({"date": r["date"] + pd.DateOffset(years=1), "isin": r["isin"], "compte": r["compte"], "montant": amt})
+
+        def name(isin, compte):
+            return (self.supports.get(isin) or {}).get("nom") or isin if isin else f"{compte} (sans titre)"
+
+        months = [(t.to_period("M") + k) for k in range(-11, 13)]
+        mois = []
+        for m in months:
+            recu = sum(r["montant"] for r in recs if r["date"].to_period("M") == m)
+            prevu = sum(r["montant"] for r in proj if r["date"].to_period("M") == m)
+            mois.append({"mois": str(m), "recu": _r(recu), "prevu": _r(prevu), "futur": m > t.to_period("M")})
+
+        qty: dict[str, float] = {}
+        cost: dict[str, float] = {}
+        for a in self.accounts.values():
+            for isin, p in a.positions.items():
+                qty[isin] = qty.get(isin, 0.0) + p["qty"]
+                cost[isin] = cost.get(isin, 0.0) + p["cost"]
+
+        def price(isin):
+            v = self.P[isin].get(t) if isin in self.P else None
+            return None if v is None or pd.isna(v) else float(v)
+
+        titres: dict[str, dict] = {}
+        for r in recs + proj:
+            titres.setdefault(r["isin"] or f"_{r['compte']}", {"isin": r["isin"], "nom": name(r["isin"], r["compte"]), "recu_12m": 0.0, "a_venir_12m": 0.0, "recu_total": 0.0})
+        for r in recs:
+            g = titres[r["isin"] or f"_{r['compte']}"]
+            g["recu_total"] += r["montant"]
+            if r["date"] > y1:
+                g["recu_12m"] += r["montant"]
+        for r in proj:
+            titres[r["isin"] or f"_{r['compte']}"]["a_venir_12m"] += r["montant"]
+        rows = []
+        for g in titres.values():
+            i = g["isin"]
+            val = qty.get(i, 0.0) * price(i) if i and price(i) is not None else None
+            c = cost.get(i) if i else None
+            rows.append({**{k: (_r(v) if isinstance(v, float) else v) for k, v in g.items()},
+                         "valeur": _r(val),
+                         "rendement": _r(g["a_venir_12m"] / val * 100) if val else None,
+                         "rendement_prix_revient": _r(g["a_venir_12m"] / c * 100) if c else None})
+        rows.sort(key=lambda r: -(r["a_venir_12m"] or 0) - (r["recu_12m"] or 0) / 1000)
+
+        titres_val = sum(q * price(i) for i, q in qty.items() if price(i) is not None)
+        a_venir = sum(r["montant"] for r in proj)
+        par_annee: dict[int, float] = {}
+        for r in recs:
+            par_annee[r["date"].year] = par_annee.get(r["date"].year, 0.0) + r["montant"]
+        return {
+            "recu_12m": _r(sum(r["montant"] for r in recs if r["date"] > y1)),
+            "recu_total": _r(sum(r["montant"] for r in recs)),
+            "a_venir_12m": _r(a_venir),
+            "par_mois": round(a_venir / 12, 2),
+            "valeur_titres": _r(titres_val),
+            "rendement_portefeuille": _r(a_venir / titres_val * 100) if titres_val else None,
+            "par_annee": [{"annee": y, "montant": _r(v)} for y, v in sorted(par_annee.items())],
+            "mois": mois,
+            "titres": rows,
+            "prochains": [{"date": r["date"].date().isoformat(), "nom": name(r["isin"], r["compte"]), "compte": r["compte"],
+                           "montant": _r(r["montant"])} for r in sorted(proj, key=lambda r: r["date"])][:8],
+        }
+
     def credits(self) -> list[dict]:
         out = []
         cr = self.t.get("credits", pd.DataFrame())
