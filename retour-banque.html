@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Braquet : retour de la banque</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#10171b;color:#eceeea;font:16px system-ui,sans-serif;padding:24px;text-align:center}</style>
+</head>
+<body>
+<p id="m">Retour vers Braquet…</p>
+<script>
+// Page relais enregistrée chez Enable Banking (le retour doit être en HTTPS).
+// Elle renvoie aussitôt vers Braquet, sur ton PC ou par Tailscale, et seulement vers ces adresses.
+// Le code passe dans le fragment (#), qui n'est jamais envoyé à un serveur.
+(function () {
+  var q = new URLSearchParams(location.search);
+  var state = q.get('state') || '';
+  var b64 = state.slice(state.indexOf('.') + 1).replace(/-/g, '+').replace(/_/g, '/');
+  var target = '';
+  try { target = atob(b64); } catch (e) { target = ''; }
+  var ok = /^http:\/\/(127\.0\.0\.1|localhost):8765$/.test(target) || /^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(target);
+  if (!ok) { document.getElementById('m').textContent = "Adresse de Braquet inconnue : relance la connexion depuis l'app."; return; }
+  var p = new URLSearchParams();
+  ['code', 'state', 'error', 'error_description'].forEach(function (k) { if (q.get(k)) p.set(k, q.get(k)); });
+  location.replace(target + '/#/banque?' + p.toString());
+})();
+</script>
+</body>
+</html>
