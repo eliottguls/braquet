@@ -1,4 +1,5 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import QRCode from 'qrcode'
 import { api, useApi, useApp, fmtDate, DEMO, BASE } from '../lib.js'
 import { ErrorBox } from '../components/ui.jsx'
 
@@ -56,6 +57,7 @@ export default function Import() {
         </section>
         <ErrorBox error={err} />
         {report && <Report r={report} />}
+        <Telephone />
         <Releves onImported={(r) => { setReport(r); history.reload(); if (r.ok !== false) bump() }} />
         <section className="card table-wrap">
           <h2>Historique des imports</h2>
@@ -150,6 +152,50 @@ function Releves({ onImported }) {
             </table>
           </div>)}
       </>}
+    </section>
+  )
+}
+
+// Ouvrir Braquet sur son téléphone : Tailscale Serve publie l'app en HTTPS pour ses seuls appareils
+function Telephone() {
+  const { data: t, reload } = useApi(DEMO ? '/api/status' : '/api/acces')
+  const [qr, setQr] = useState('')
+  const url = !DEMO && t?.adresse
+  useEffect(() => {
+    if (!url) return
+    QRCode.toString(url, { type: 'svg', margin: 1, color: { dark: '#10171b', light: '#eceeea' } }).then(setQr).catch(() => setQr(''))
+  }, [url])
+  const onPhone = typeof location !== 'undefined' && location.hostname.endsWith('.ts.net')
+  let body
+  if (DEMO) body = <p className="small muted" style={{ margin: 0 }}>Sur ton PC, Braquet se partage avec ton téléphone grâce à Tailscale, un réseau privé entre tes appareils : rien n'est ouvert sur internet.</p>
+  else if (onPhone) body = <div className="alert ok">Tu utilises déjà Braquet à distance, par Tailscale. Ajoute la page à ton écran d'accueil pour l'ouvrir comme une appli.</div>
+  else if (!t) body = null
+  else if (!t.installe) body = (
+    <ol className="small steps">
+      <li>Installe Tailscale sur ce PC (tailscale.com/download) et sur ton téléphone (App Store ou Google Play).</li>
+      <li>Connecte-toi avec le même compte sur les deux.</li>
+      <li>Double-clique sur <strong>telephone.bat</strong> dans le dossier de Braquet, une seule fois.</li>
+    </ol>)
+  else if (!t.connecte) body = <div className="alert">Tailscale est installé mais pas connecté sur ce PC : ouvre Tailscale et connecte-toi, puis vérifie à nouveau.</div>
+  else if (!t.partage_actif) body = (
+    <p className="small" style={{ margin: 0 }}>Tailscale est connecté{t.machine ? ` (${t.machine})` : ''}. Double-clique sur <strong>telephone.bat</strong> dans le dossier de Braquet : il lance <span className="num">{t.commande}</span>, une seule fois.</p>)
+  else body = (
+    <div className="phone-row">
+      {qr && <div className="qr" aria-label="QR code de l'adresse" dangerouslySetInnerHTML={{ __html: qr }} />}
+      <div>
+        <div className="small muted">Adresse à ouvrir sur ton téléphone, Tailscale activé</div>
+        <div className="num" style={{ fontWeight: 650, wordBreak: 'break-all', margin: '4px 0 10px' }}>{t.adresse}</div>
+        <ul className="small muted" style={{ margin: 0, paddingLeft: 18 }}>
+          <li>Scanne le QR code, puis « Ajouter à l'écran d'accueil » pour l'avoir comme une appli.</li>
+          <li>Ce PC doit être allumé, avec Braquet lancé. <strong>demarrage-auto.bat</strong> le lance à chaque ouverture de session.</li>
+          <li>Seuls tes appareils connectés à ton compte Tailscale peuvent ouvrir cette adresse.</li>
+        </ul>
+      </div>
+    </div>)
+  return (
+    <section className="card">
+      <div className="card-title"><h2>Sur ton téléphone</h2>{!DEMO && !onPhone && <button className="btn" onClick={reload}>Vérifier à nouveau</button>}</div>
+      {body}
     </section>
   )
 }

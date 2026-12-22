@@ -141,6 +141,10 @@ table.data tr.total td { font-weight: 650; }
 .legend i.box { width: 10px; height: 10px; border-radius: 2px; }
 
 .mobile-head, .lbl-short, .sm-only { display: none; }
+.phone-row { display: grid; grid-template-columns: 168px minmax(0, 1fr); gap: 20px; align-items: center; }
+.qr { width: 168px; height: 168px; border-radius: var(--radius-s); overflow: hidden; background: #eceeea; }
+.qr svg { width: 100%; height: 100%; display: block; }
+.steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; }
 .month-nav { display: flex; gap: 6px; align-items: center; }
 .month-nav .btn { min-width: 40px; padding: 8px 10px; }
 .slider-row { display: grid; grid-template-columns: 150px 1fr 90px; gap: 12px; align-items: center; margin-bottom: 10px; }
@@ -201,6 +205,7 @@ table.data tr.total td { font-weight: 650; }
   .slider-row input[type=range] { height: 36px; }
   .slider-row label { grid-column: 1 / -1; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .phone-row { grid-template-columns: 1fr; justify-items: start; }
   .alloc-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
   .alloc-track { grid-column: 1 / -1; grid-row: 2; }
   .alloc-nums { grid-row: 1; grid-column: 2; }

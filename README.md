@@ -32,6 +32,16 @@ Le modèle est dans `templates/Braquet - import.xlsx` (aussi téléchargeable de
 | Allocation_cible | la part visée pour une classe d'actifs (facultatif, total 100 %) |
 | Hypothèses | les paramètres (dépenses, rendements, indice de référence…) |
 
+### Sur ton téléphone (Tailscale)
+
+L'app reste à l'écoute de ton PC seulement (127.0.0.1). Pour l'ouvrir depuis ton téléphone sans rien exposer sur internet :
+
+1. Installe [Tailscale](https://tailscale.com/download) sur ton PC et sur ton téléphone, avec le même compte (gratuit pour un usage perso).
+2. Double-clique sur `telephone.bat`, une seule fois : il lance `tailscale serve --bg 8765`. La première fois, Tailscale donne un lien pour activer le HTTPS.
+3. L'écran Import affiche l'adresse `https://<ton-pc>.<ton-tailnet>.ts.net/` et un QR code à scanner ; ajoute la page à l'écran d'accueil du téléphone.
+
+Le PC doit être allumé avec Braquet lancé : `demarrage-auto.bat` le lance en arrière-plan à chaque ouverture de session (`demarrage-auto.bat retirer` pour l'enlever). Le nom de ton PC apparaît dans les journaux publics de certificats HTTPS : choisis un nom neutre dans Tailscale.
+
 ### Relevés CSV
 
 Plutôt que de recopier tes opérations, exporte-les en CSV depuis l'espace client de ta banque ou de ton courtier et ajoute-les depuis l'écran Import (ou dépose-les toi-même) :

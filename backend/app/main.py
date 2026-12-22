@@ -16,7 +16,7 @@ from pydantic import BaseModel
 
 from . import db, prices
 from .engine import Engine, PERIODS
-from . import releves
+from . import acces, releves
 from .importer import read_workbook
 
 ROOT = db.ROOT
@@ -163,6 +163,12 @@ async def releves_add(compte: str = Form(...), file: UploadFile = File(...)):
     else:
         out["message"] = "Relevé enregistré : réimporte ton classeur pour l'ajouter."
     return out
+
+
+@app.get("/api/acces")
+def acces_status():
+    """État de Tailscale et adresse à ouvrir sur le téléphone."""
+    return acces.status()
 
 
 @app.get("/api/imports")
