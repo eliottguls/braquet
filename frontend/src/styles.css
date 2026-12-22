@@ -148,6 +148,15 @@ table.data tr.total td { font-weight: 650; }
 .barlist { display: flex; flex-direction: column; gap: 10px; }
 .barlist-track { height: 8px; border-radius: 4px; background: var(--grid); margin-top: 4px; overflow: hidden; }
 .barlist-fill { height: 100%; border-radius: 4px; background: var(--accent); }
+.alloc { display: flex; flex-direction: column; gap: 12px; }
+.alloc-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 120px 96px; gap: 14px; align-items: center; }
+.alloc-name { display: flex; align-items: center; gap: 8px; font-weight: 600; min-width: 0; }
+.alloc-name i { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.alloc-track { position: relative; height: 10px; border-radius: 5px; background: var(--grid); }
+.alloc-fill { height: 100%; border-radius: 5px; }
+.alloc-target { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--text); border-radius: 1px; }
+.alloc-nums { text-align: right; white-space: nowrap; }
+.alloc-put { text-align: right; }
 .level { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .level i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
 
@@ -189,6 +198,11 @@ table.data tr.total td { font-weight: 650; }
   .slider-row { grid-template-columns: 1fr 80px; }
   .slider-row label { grid-column: 1 / -1; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .alloc-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
+  .alloc-track { grid-column: 1 / -1; grid-row: 2; }
+  .alloc-nums { grid-row: 1; grid-column: 2; }
+  .alloc-put { grid-column: 1 / -1; grid-row: 3; text-align: left; }
+  .alloc-put .muted { display: none; }
   .kpi { padding: 10px 12px; }
   .kpi .v { font-size: 16px; }
   .tabs { overflow-x: auto; scrollbar-width: none; }

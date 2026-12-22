@@ -1,4 +1,5 @@
-import { useApi, useApp, fmtEur, fmtPct, fmtDate, periodLong, colorOf } from '../lib.js'
+import { useEffect, useState } from 'react'
+import { useApi, useApp, fmtEur, fmtPct, fmtDate, periodLong, colorOf, DEMO } from '../lib.js'
 import { Link } from 'react-router-dom'
 import { PeriodChips, Empty, ErrorBox } from '../components/ui.jsx'
 import { CompareChart, Donut, MonthBars, FeesChart, BarList } from '../components/charts.jsx'
@@ -27,6 +28,7 @@ export default function Analyse() {
           </section>
 
           <Fees />
+          <Taxes />
           <Diversification />
 
           <section className="card">
@@ -47,6 +49,7 @@ export default function Analyse() {
             <section className="card"><h2>Par poche</h2><Donut rows={data.repartition.poches} kind="poche" size={140} /></section>
           </div>
 
+          <Rebalance />
           <Dividends />
 
           <section className="card">
@@ -156,6 +159,77 @@ function Dividends() {
           </div>
         </div>
       </>}
+    </section>
+  )
+}
+
+function Taxes() {
+  const { data: t } = useApi('/api/taxes')
+  if (!t || !t.comptes.length) return null
+  return (
+    <section className="card">
+      <div className="card-title"><h2>Fiscalité latente</h2><span className="muted small">si tu vendais tout aujourd'hui</span></div>
+      <div className="kpis" style={{ marginBottom: 16 }}>
+        <div className="kpi"><div className="muted small">Impôt estimé</div><div className="v num">{fmtEur(t.impot)}</div><div className="muted small">{t.taux_moyen != null ? `${fmtPct(t.taux_moyen, false)} de la valeur` : ' '}</div></div>
+        <div className="kpi"><div className="muted small">Net après impôt</div><div className="v num">{fmtEur(t.net)}</div><div className="muted small">sur {fmtEur(t.valeur)} brut</div></div>
+      </div>
+      <div className="table-wrap">
+        <table className="data">
+          <thead><tr><th>Compte</th><th className="hide-sm">Régime</th><th className="r">Plus-value</th><th className="r">Impôt</th></tr></thead>
+          <tbody>{t.comptes.map((r) => (
+            <tr key={r.id}>
+              <td><Link to={`/compte/${encodeURIComponent(r.id)}`} style={{ fontWeight: 600 }}>{r.compte}</Link>
+                <div className="muted small sm-only">{r.regime}</div>{r.note && <div className="muted small">{r.note}</div>}</td>
+              <td className="hide-sm muted">{r.regime}</td>
+              <td className="r">{r.plus_value != null ? fmtEur(r.plus_value) : '—'}</td>
+              <td className="r" style={{ fontWeight: 600 }}>{r.impot != null ? fmtEur(r.impot) : '—'}</td>
+            </tr>))}</tbody>
+        </table>
+      </div>
+      <p className="muted small" style={{ marginBottom: 0 }}>Taux 2026 : flat tax 31,4 %, prélèvements sociaux 18,6 % (17,2 % pour l'assurance-vie). Estimation pour une personne seule, sans option pour le barème ni moins-values reportées. Plus-value = valeur moins versements nets.</p>
+    </section>
+  )
+}
+
+const pct1 = (v) => (v == null ? '—' : `${v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })}\u202f%`)
+
+function Rebalance() {
+  const [versement, setVersement] = useState(null)
+  const [query, setQuery] = useState('')
+  useEffect(() => {
+    if (versement == null || DEMO) return
+    const t = setTimeout(() => setQuery(`?versement=${versement}`), 350)
+    return () => clearTimeout(t)
+  }, [versement])
+  const { data: r } = useApi('/api/rebalance' + query)
+  if (!r) return null
+  if (!r.cible_definie) return (
+    <section className="card"><h2>Rééquilibrage</h2>
+      <p className="muted small" style={{ margin: 0 }}>Indique la part visée pour chaque classe d'actifs dans l'onglet Allocation_cible de ton Excel (par exemple Actions 60 %, Livrets 20 %). L'app te dira où placer ton prochain versement.</p></section>)
+  const v = versement ?? r.versement
+  return (
+    <section className="card">
+      <div className="card-title"><h2>Rééquilibrage</h2><span className="muted small">écart maximal à la cible : {pct1(r.ecart_max)}</span></div>
+      <div className="row" style={{ marginBottom: 14 }}>
+        <label htmlFor="rb-v" className="small">Versement à répartir</label>
+        <input id="rb-v" className="input num" style={{ width: 130 }} type="number" min="0" step="50" value={v}
+          onChange={(e) => setVersement(Math.max(0, Number(e.target.value) || 0))} disabled={DEMO} />
+        <span className="muted small">{DEMO ? 'Figé dans la démo en ligne.' : 'Par défaut : la somme des versements de tes Objectifs.'}</span>
+      </div>
+      <div className="alloc">
+        {r.lignes.filter((l) => l.cible > 0 || l.part >= 0.5).map((l) => (
+          <div key={l.classe} className="alloc-row">
+            <div className="alloc-name"><i style={{ background: colorOf('classe', l.classe) }} />{l.classe}</div>
+            <div className="alloc-track" aria-label={`${l.classe} : ${pct1(l.part)} pour une cible de ${pct1(l.cible)}`}>
+              <div className="alloc-fill" style={{ width: `${Math.min(100, l.part)}%`, background: colorOf('classe', l.classe) }} />
+              {l.cible > 0 && <div className="alloc-target" style={{ left: `${Math.min(100, l.cible)}%` }} />}
+            </div>
+            <div className="alloc-nums num small"><span>{pct1(l.part)}</span><span className="muted"> sur {pct1(l.cible)} visés</span></div>
+            <div className="alloc-put num">{l.a_placer > 0.5 ? <span className="pill up">+{fmtEur(l.a_placer)}</span> : <span className="muted small">—</span>}</div>
+          </div>))}
+      </div>
+      {r.note && <p className="small" style={{ color: 'var(--warning)' }}>{r.note}</p>}
+      <p className="muted small" style={{ marginBottom: 0 }}>Barre : part actuelle. Trait vertical : ta cible. Le versement va d'abord aux classes sous leur cible, sans rien vendre.</p>
     </section>
   )
 }
