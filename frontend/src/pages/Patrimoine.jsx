@@ -81,7 +81,7 @@ function Positions() {
                 <tbody>
                   {g.positions.map((p) => (
                     <tr key={p.isin}>
-                      <td><div style={{ fontWeight: 600 }}>{p.nom}</div><div className="muted small">{p.ticker || p.isin}</div></td>
+                      <td><Link to={`/titre/${encodeURIComponent(p.isin)}`} className="sec-link">{p.nom}</Link><div className="muted small">{p.ticker || p.isin}</div></td>
                       <td className="small hide-sm">{p.comptes.map((c) => <Link key={c.id} to={`/compte/${encodeURIComponent(c.id)}`} className="pill flat" style={{ marginRight: 4 }}>{c.nom}</Link>)}</td>
                       <td className="r hide-sm">{fmtNum(p.quantite)}</td>
                       <td className="r hide-sm">{fmtEur(p.pru, 2)}</td>

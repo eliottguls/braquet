@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useApi, useApp, fmtEur, fmtPct, fmtDate, periodLong, colorOf, DEMO } from '../lib.js'
+import { Range } from './Objectifs.jsx'
 import { Link } from 'react-router-dom'
 import { PeriodChips, Empty, ErrorBox } from '../components/ui.jsx'
 import { CompareChart, Donut, MonthBars, FeesChart, BarList } from '../components/charts.jsx'
@@ -197,7 +198,7 @@ function Rebalance() {
   const [versement, setVersement] = useState(null)
   const [query, setQuery] = useState('')
   useEffect(() => {
-    if (versement == null || DEMO) return
+    if (versement == null) return
     const t = setTimeout(() => setQuery(`?versement=${versement}`), 350)
     return () => clearTimeout(t)
   }, [versement])
@@ -210,12 +211,12 @@ function Rebalance() {
   return (
     <section className="card">
       <div className="card-title"><h2>Rééquilibrage</h2><span className="muted small">écart maximal à la cible : {pct1(r.ecart_max)}</span></div>
-      <div className="row" style={{ marginBottom: 14 }}>
+      <div className="slider-row">
         <label htmlFor="rb-v" className="small">Versement à répartir</label>
-        <input id="rb-v" className="input num" style={{ width: 130 }} type="number" min="0" step="50" value={v}
-          onChange={(e) => setVersement(Math.max(0, Number(e.target.value) || 0))} disabled={DEMO} />
-        <span className="muted small">{DEMO ? 'Figé dans la démo en ligne.' : 'Par défaut : la somme des versements de tes Objectifs.'}</span>
+        <Range id="rb-v" k="reequilibrage" value={v} onChange={(e) => setVersement(Number(e.target.value))} />
+        <span className="num small r">{fmtEur(v)}</span>
       </div>
+      <p className="muted small" style={{ marginTop: 0 }}>{DEMO ? 'Par paliers de 100 € dans la démo en ligne.' : 'Par défaut : la somme des versements de tes Objectifs.'}</p>
       <div className="alloc">
         {r.lignes.filter((l) => l.cible > 0 || l.part >= 0.5).map((l) => (
           <div key={l.classe} className="alloc-row">
