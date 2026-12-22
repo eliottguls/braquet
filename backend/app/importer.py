@@ -104,6 +104,7 @@ SPECS: dict[str, dict] = {
         ("libelle", ["libelle"], STR, True),
         ("montant", ["montant"], NUM, True),
         ("categorie", ["categorie"], STR, False),
+        ("categorie_banque", ["categorie_banque"], STR, False),
     ]},
     "regles": {"label": "Règles", "required": False, "cols": [
         ("mot_cle", ["mot_cle"], STR, True),
@@ -191,7 +192,8 @@ def _to_num(v) -> float:
     return float(s)
 
 
-def read_workbook(content: bytes, filename: str = "import.xlsx") -> tuple[dict[str, pd.DataFrame], Report, str]:
+def read_workbook(content: bytes, filename: str = "import.xlsx",
+                  releves_dir: "str | None" = None) -> tuple[dict[str, pd.DataFrame], Report, str]:
     """Lit le classeur, valide chaque onglet et renvoie des tables propres."""
     rep = Report()
     sha = hashlib.sha256(content).hexdigest()
@@ -279,6 +281,10 @@ def read_workbook(content: bytes, filename: str = "import.xlsx") -> tuple[dict[s
 
     if rep.errors and not tables:
         return tables, rep, sha
+    if releves_dir and "comptes" in tables:
+        from pathlib import Path
+        from .releves import merge_into
+        merge_into(tables, Path(releves_dir), rep)
     _cross_checks(tables, rep)
     return tables, rep, sha
 

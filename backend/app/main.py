@@ -8,7 +8,7 @@ import mimetypes
 import threading
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -16,6 +16,7 @@ from pydantic import BaseModel
 
 from . import db, prices
 from .engine import Engine, PERIODS
+from . import releves
 from .importer import read_workbook
 
 ROOT = db.ROOT
@@ -71,8 +72,14 @@ def _period(p: str | None) -> str:
     return p
 
 
+def releves_dir() -> Path:
+    """Dossier « Relevés » à côté du classeur retenu, sinon data/releves."""
+    p = db.read_settings().get("excel_path")
+    return Path(p).parent / "Relevés" if p else db.DATA_DIR / "releves"
+
+
 def _do_import(content: bytes, filename: str, auto_prices: bool = True) -> dict:
-    tables, report, sha = read_workbook(content, filename)
+    tables, report, sha = read_workbook(content, filename, releves_dir())
     rep = report.as_dict()
     import_id = db.save_import(tables, filename, sha, rep)
     rep["import_id"] = import_id
@@ -121,6 +128,41 @@ def import_reload():
     if not p or not Path(p).exists():
         raise HTTPException(400, "Aucun fichier Excel enregistré : importe-le d'abord par son chemin.")
     return _do_import(Path(p).read_bytes(), Path(p).name)
+
+
+@app.get("/api/releves")
+def releves_list():
+    folder = releves_dir()
+    files = [{k: v for k, v in f.items() if k != "_res"} for f in releves.scan(folder)]
+    return {"dossier": str(folder), "existe": folder.is_dir(), "fichiers": files,
+            "comptes": sorted(engine().accounts)}
+
+
+@app.post("/api/releves")
+async def releves_add(compte: str = Form(...), file: UploadFile = File(...)):
+    e = engine()
+    if compte not in e.accounts:
+        raise HTTPException(400, "Compte inconnu : choisis un id_compte de l'onglet Comptes.")
+    name = Path(file.filename or "releve.csv").name
+    if not name.lower().endswith(".csv"):
+        raise HTTPException(400, "Seuls les fichiers .csv sont acceptés.")
+    content = await file.read()
+    if len(content) > releves.MAX_BYTES:
+        raise HTTPException(400, "Fichier trop gros (plus de 5 Mo).")
+    res = releves.parse_csv(content)
+    if not res["genre"]:
+        raise HTTPException(400, "Relevé illisible : " + "; ".join(res["avertissements"][:2]))
+    safe = "".join(ch for ch in name if ch.isalnum() or ch in " ._-()") or "releve.csv"
+    target = releves_dir() / compte
+    target.mkdir(parents=True, exist_ok=True)
+    (target / safe).write_bytes(content)
+    out = {"fichier": safe, "genre": res["genre"], "lignes": len(res["lignes"]), "avertissements": res["avertissements"][:5]}
+    p = db.read_settings().get("excel_path")
+    if p and Path(p).exists():
+        out["import"] = _do_import(Path(p).read_bytes(), Path(p).name, auto_prices=False)
+    else:
+        out["message"] = "Relevé enregistré : réimporte ton classeur pour l'ajouter."
+    return out
 
 
 @app.get("/api/imports")
