@@ -13,3 +13,6 @@ __pycache__/
 # démo GitHub Pages (générée)
 frontend/public/demo-api/
 build-pages/
+
+# clé privée Enable Banking : ne jamais versionner
+*.pem

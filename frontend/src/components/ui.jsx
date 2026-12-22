@@ -64,5 +64,5 @@ export function Empty({ title = 'Aucune donnée', children }) {
 
 export function ErrorBox({ error }) {
   if (!error) return null
-  return <div className="alert err">Le serveur local ne répond pas : {error.message}. Vérifie que l'app est lancée.</div>
+  return <div className="alert err" role="alert">{error.message}</div>
 }

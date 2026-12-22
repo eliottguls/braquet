@@ -13,6 +13,7 @@ import Import from './pages/Import.jsx'
 import Budget from './pages/Budget.jsx'
 import Bilan from './pages/Bilan.jsx'
 import Titre from './pages/Titre.jsx'
+import Banque from './pages/Banque.jsx'
 
 const I = {
   synth: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"><rect x="3" y="3" width="7" height="9" rx="2"/><rect x="14" y="3" width="7" height="5" rx="2"/><rect x="14" y="12" width="7" height="9" rx="2"/><rect x="3" y="16" width="7" height="5" rx="2"/></svg>,
@@ -84,6 +85,7 @@ function App() {
             <Route path="/import" element={<Import />} />
             <Route path="/bilan" element={<Bilan />} />
             <Route path="/titre/:isin" element={<Titre />} />
+            <Route path="/banque" element={<Banque />} />
           </Routes>
         </main>
       </div>

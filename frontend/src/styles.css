@@ -271,3 +271,9 @@ table.data tr.total td { font-weight: 650; }
   .report-sec { margin-top: 16px; }
   .report table.data td, .report table.data th { padding-top: 5px; padding-bottom: 5px; }
 }
+
+/* Ma banque : la liste des banques prend toute la largeur sur téléphone */
+.bank-select { flex: 1 1 200px; min-width: 0; }
+@media (max-width: 767.98px) {
+  .bank-select { flex-basis: 100%; order: -1; }
+}

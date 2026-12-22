@@ -4,6 +4,8 @@ Rangement : un dossier « Relevés » à côté du classeur (ou data/releves pou
 avec un sous-dossier par id_compte, par exemple Relevés/COURANT/2026-11.csv ou Relevés/PEA/historique.csv.
 
 - Un fichier avec une colonne ISIN ou quantité est lu comme des opérations de bourse (onglet Opérations).
+- Un fichier avec une colonne solde et sans libellé donne des soldes datés (onglet Soldes) ; un solde
+  déjà saisi dans le classeur pour la même date l'emporte.
 - Les autres sont lus comme des mouvements du compte (onglet Mouvements, écran Budget).
 - Les exports qui se recouvrent ne créent pas de doublon : une ligne identique (date, libellé, montant)
   compte autant de fois que dans le fichier qui la contient le plus, Excel compris.
@@ -125,7 +127,7 @@ def parse_csv(content: bytes) -> dict:
     if len(content) > MAX_BYTES:
         return {"genre": None, "lignes": [], "avertissements": ["Fichier trop gros (plus de 5 Mo)."]}
     rows = _rows(_decode(content))
-    head_i = next((i for i, r in enumerate(rows[:25]) if any(norm(c).startswith("date") for c in r) and len(r) >= 3), None)
+    head_i = next((i for i, r in enumerate(rows[:25]) if any(norm(c).startswith("date") for c in r) and len(r) >= 2), None)
     if head_i is None:
         return {"genre": None, "lignes": [], "avertissements": ["Aucune ligne d'en-tête avec une colonne de date."]}
     header = rows[head_i]
@@ -186,6 +188,16 @@ def parse_csv(content: bytes) -> dict:
                         "prix_unitaire": abs(p) if p and typ in ("achat", "vente") else None,
                         "montant": m_, "frais": round(f, 2) if f else None,
                         "libelle": text[:120] or None, "nom": (g(ni) or None)})
+    elif _find(header, ["solde", "solde_eur", "balance"]) is not None and _find(header, LABEL_COLS, {di}) is None:
+        # soldes datés (ex. synchronisation bancaire) -> onglet Soldes
+        genre = "soldes"
+        si = _find(header, ["solde", "solde_eur", "balance"])
+        for r in rows[head_i + 1:]:
+            if len(r) <= max(di, si) or not (d := parse_date(r[di])):
+                continue
+            v = parse_amount(r[si])
+            if v is not None:
+                out.append({"date": d, "solde": round(v, 2)})
     else:
         genre = "mouvements"
         li = _find(header, LABEL_COLS, {di})
@@ -222,6 +234,10 @@ def _fp_op(r) -> tuple:
             round(float(q), 4) if q is not None and not pd.isna(q) else None, round(float(r["montant"]), 2))
 
 
+def _fp_sol(r) -> tuple:
+    return (pd.Timestamp(r["date"]).date(),)
+
+
 def scan(folder: Path) -> list[dict]:
     """Fichiers présents, par sous-dossier, avec ce qu'ils contiennent."""
     out = []
@@ -243,7 +259,7 @@ def merge_into(tables: dict[str, pd.DataFrame], folder: Path, rep) -> dict:
     if not files:
         return {"fichiers": 0, "mouvements": 0, "operations": 0}
     ids = set(tables["comptes"]["id_compte"].dropna()) if len(tables.get("comptes", [])) else set()
-    added = {"mouvements": 0, "operations": 0}
+    added = {"mouvements": 0, "operations": 0, "soldes": 0}
     by_acc: dict[tuple[str, str], list[Counter]] = {}
     rows_by_fp: dict[tuple, dict] = {}
     for f in files:
@@ -255,7 +271,7 @@ def merge_into(tables: dict[str, pd.DataFrame], folder: Path, rep) -> dict:
             continue
         if not f["genre"]:
             continue
-        fp = _fp_op if f["genre"] == "operations" else _fp_mv
+        fp = {"operations": _fp_op, "soldes": _fp_sol}.get(f["genre"], _fp_mv)
         c = Counter()
         for r in f["_res"]["lignes"]:
             k = fp(r)
@@ -267,9 +283,9 @@ def merge_into(tables: dict[str, pd.DataFrame], folder: Path, rep) -> dict:
     known_isins = set(sup["isin"].dropna()) if len(sup) else set()
     new_supports = []
     for (acc, genre), counters in by_acc.items():
-        key = "operations" if genre == "operations" else "mouvements"
+        key = {"operations": "operations", "soldes": "soldes"}.get(genre, "mouvements")
         df = tables[key]
-        fp = _fp_op if genre == "operations" else _fp_mv
+        fp = {"operations": _fp_op, "soldes": _fp_sol}.get(genre, _fp_mv)
         existing = Counter(fp(r) for r in df[df["id_compte"] == acc].to_dict("records")
                            if r.get("date") is not None and r.get("montant") is not None) if len(df) else Counter()
         want: Counter = Counter()
@@ -290,6 +306,8 @@ def merge_into(tables: dict[str, pd.DataFrame], folder: Path, rep) -> dict:
                                      "quantite": r.get("quantite"), "prix_unitaire": r.get("prix_unitaire"),
                                      "montant": r["montant"], "frais": r.get("frais"), "devise": "EUR",
                                      "libelle": r.get("libelle")})
+                elif genre == "soldes":
+                    new_rows.append({"date": r["date"], "id_compte": acc, "solde": r["solde"], "source": "Relevé"})
                 else:
                     new_rows.append({"date": r["date"], "id_compte": acc, "libelle": r["libelle"], "montant": r["montant"],
                                      "categorie": None, "categorie_banque": r.get("categorie_banque")})
@@ -309,5 +327,5 @@ def merge_into(tables: dict[str, pd.DataFrame], folder: Path, rep) -> dict:
             if col not in extra:
                 extra[col] = None
         tables["supports"] = pd.concat([sup, extra[sup.columns]], ignore_index=True)
-    rep.counts["Relevés (lignes ajoutées)"] = added["mouvements"] + added["operations"]
+    rep.counts["Relevés (lignes ajoutées)"] = added["mouvements"] + added["operations"] + added["soldes"]
     return {"fichiers": len(files), **added}

@@ -22,11 +22,20 @@ export async function api(path, opts = {}) {
     if (opts.method && opts.method !== 'GET') throw new Error('Désactivé dans la démo en ligne : installe l\'app sur ton PC pour importer tes données.')
     path = demoFile(path)
   }
-  const res = await fetch(path, opts)
+  let res
+  try {
+    res = await fetch(path, opts)
+  } catch {
+    // aucune réponse : l'app n'est pas lancée, ou le PC est éteint / hors du tailnet
+    const e = new Error(DEMO ? 'La démo ne répond pas : vérifie ta connexion.' : 'Le serveur local ne répond pas : vérifie que Braquet est lancé sur ton PC.')
+    e.reseau = true
+    throw e
+  }
   if (!res.ok) {
-    let msg = `Erreur ${res.status}`
-    try { msg = (await res.json()).detail || msg } catch { /* réponse non JSON */ }
-    throw new Error(msg)
+    let msg = null
+    try { msg = (await res.json()).detail } catch { /* réponse non JSON */ }
+    if (!msg && DEMO && res.status === 404) msg = 'Cette page de démo est introuvable ici. La démo a déménagé sur eliottguls.github.io/braquet : ouvre cette adresse (et réinstalle l\'icône si tu l\'avais ajoutée à l\'écran d\'accueil).'
+    throw new Error(msg || `Le serveur a répondu « erreur ${res.status} ».`)
   }
   return res.json()
 }
