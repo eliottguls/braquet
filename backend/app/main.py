@@ -198,6 +198,18 @@ def dividends():
     return engine().dividends()
 
 
+@app.get("/api/taxes")
+def taxes():
+    return engine().taxes()
+
+
+@app.get("/api/rebalance")
+def rebalance(versement: float | None = None):
+    if versement is not None and not (0 <= versement <= 1000000):
+        raise HTTPException(400, "Versement hors limites.")
+    return engine().rebalance(versement)
+
+
 @app.get("/api/credits")
 def credits():
     return engine().credits()

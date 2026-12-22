@@ -110,6 +110,10 @@ SPECS: dict[str, dict] = {
         ("categorie", ["categorie"], STR, True),
         ("sous_categorie", ["sous_categorie"], STR, False),
     ]},
+    "allocation_cible": {"label": "Allocation_cible", "required": False, "cols": [
+        ("classe", ["classe"], STR, True),
+        ("part_cible", ["part_cible_%", "part_cible"], PCT, True),
+    ]},
     "hypotheses": {"label": "Hypothèses", "required": True, "cols": [
         ("cle", ["cle"], STR, True),
         ("libelle", ["libelle"], STR, False),
@@ -351,3 +355,9 @@ def _cross_checks(t: dict[str, pd.DataFrame], rep: Report) -> None:
             rep.warn("Supports", int(r["_ligne"]), "classe", f"Classe « {r['classe']} » non prévue : rangée dans Autres.")
         if (r["cours_auto"] or "").lower() == "oui" and not r["ticker"]:
             rep.warn("Supports", int(r["_ligne"]), "ticker", "cours_auto = oui mais pas de ticker : cours non mis à jour.")
+
+    alloc = t.get("allocation_cible")
+    if alloc is not None and len(alloc):
+        tot = pd.to_numeric(alloc["part_cible"], errors="coerce").fillna(0).sum()
+        if abs(tot - 1) > 0.005:
+            rep.warn("Allocation_cible", None, "part_cible", f"Les parts cibles font {tot * 100:.0f} % au lieu de 100 % : l'app les ramène à 100 %.")
