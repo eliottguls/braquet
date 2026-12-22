@@ -18,8 +18,9 @@ App locale perso de suivi de patrimoine (clone de Finary), alimentée par un cla
 - Les calculs vivent dans `engine.py`, jamais dans le front. Chaque nouveau calcul a un test dans `backend/tests`.
 - L'Excel est la source de vérité : un import remplace tout, et rien n'est écrit tant qu'il reste une erreur.
 - Montants des Opérations toujours positifs, le type donne le sens. PRU au coût moyen pondéré.
-- Thème sombre ; une couleur par entité (classe, poche, catégorie) via `colorOf` dans `lib.js`, jamais selon le rang.
+- Thème sombre ardoise (#10171b) avec accent laiton (#d9ae3f) ; police Archivo auto-hébergée (aucune requête vers Google Fonts).
+- Une couleur par entité (classe, poche, catégorie) via `colorOf` dans `lib.js`, jamais selon le rang.
 - Ne jamais versionner `data/` (données personnelles).
 
 ## Prochaines étapes (V2)
-Dividendes à venir par titre, export PDF du bilan, serveur MCP local. Déjà faits : scanner de frais, diversification, budget, simulateur Monte-Carlo.
+Serveur MCP local, import direct des relevés CSV de la banque, historique des cours par titre. Déjà faits : scanner de frais, diversification, budget, simulateur Monte-Carlo, dividendes, rééquilibrage, fiscalité latente, bilan PDF, mode discret.
