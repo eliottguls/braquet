@@ -2,7 +2,7 @@ import { StrictMode, useState, useEffect, useCallback } from 'react'
 import { createRoot } from 'react-dom/client'
 import { HashRouter, NavLink, Route, Routes } from 'react-router-dom'
 import './styles.css'
-import { AppCtx, api, fmtDate } from './lib.js'
+import { AppCtx, api, fmtDate, DEMO } from './lib.js'
 import Synthese from './pages/Synthese.jsx'
 import Patrimoine from './pages/Patrimoine.jsx'
 import Compte from './pages/Compte.jsx'
@@ -42,6 +42,7 @@ function App() {
             <NavLink to="/analyse">{I.analyse}Analyse</NavLink>
             <NavLink to="/import">{I.import}Import Excel</NavLink>
           </nav>
+          {DEMO && <div className="alert" style={{ margin: '12px 4px 0', fontSize: 12 }}>Démo en ligne : toutes les données sont fictives.</div>}
           <div className="sidebar-foot">
             {status?.dernier_import
               ? <>Import du {fmtDate(status.dernier_import.date.slice(0, 10))}<br />Cours : {status.cours_mis_a_jour ? fmtDate(status.cours_mis_a_jour.slice(0, 10)) : 'jamais mis à jour'}</>

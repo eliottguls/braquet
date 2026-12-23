@@ -2,6 +2,8 @@
 
 App locale de suivi de patrimoine, inspirée de Finary : synthèse, comptes, positions consolidées, objectifs par poche, performance comparée à un indice. Elle se nourrit d'un classeur Excel et tourne sur ton PC, sans compte en ligne. Seuls les tickers partent sur Internet, pour récupérer les cours (Yahoo Finance).
 
+**Démo en ligne** (données fictives) : https://eliottguls.github.io/mon-patrimoine/
+
 ## Lancer l'app (Windows)
 
 1. Installe [Python 3.11 ou plus récent](https://www.python.org/downloads/) en cochant **Add python.exe to PATH**.
@@ -53,6 +55,8 @@ python tools/make_demo.py data/demo.xlsx
 # modèle Excel vierge
 python tools/build_template.py
 ```
+
+La démo en ligne est reconstruite à chaque fusion dans `main` par `.github/workflows/pages.yml` : `tools/export_demo.py` calcule toutes les réponses de l'API sur un jeu de données fictif, puis l'interface est construite en mode démo (`VITE_DEMO=1`) et publiée sur la branche `gh-pages`. Aucune donnée personnelle n'y figure.
 
 `frontend/dist` est livré déjà construit : Node n'est nécessaire que pour modifier l'interface (`npm run build`).
 
