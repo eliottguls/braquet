@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useApi, useApp, fmtEur, fmtPct, fmtDate, untilLabel, colorOf, DEMO } from '../lib.js'
+import { useApi, useApp, fmtEur, fmtPct, fmtDate, untilLabel, colorOf, DEMO, SLIDERS } from '../lib.js'
 import { Empty, ErrorBox, Status, Ticks, IconDot } from '../components/ui.jsx'
 import { GoalChart, FanChart } from '../components/charts.jsx'
 
@@ -92,6 +92,11 @@ function Detail({ g }) {
   )
 }
 
+export function Range({ id, k, value, onChange }) {
+  const [min, max, step] = SLIDERS[k]
+  return <input id={id} type="range" min={min} max={max} step={step} value={Math.min(max, Math.max(min, value))} onChange={onChange} />
+}
+
 function Independance() {
   const [form, setForm] = useState(null)
   const [query, setQuery] = useState('')
@@ -100,7 +105,7 @@ function Independance() {
     if (sim && !form) setForm({ versement: sim.versement, rendement: sim.rendement, volatilite: sim.volatilite })
   }, [sim, form])
   useEffect(() => {
-    if (!form || DEMO) return
+    if (!form) return
     const t = setTimeout(() => setQuery(`?versement=${form.versement}&rendement=${form.rendement}&volatilite=${form.volatilite}`), 350)
     return () => clearTimeout(t)
   }, [form])
@@ -121,15 +126,15 @@ function Independance() {
       <FanChart data={sim.serie} target={sim.cible} />
       <div style={{ marginTop: 16 }}>
         <div className="slider-row"><label htmlFor="s-v" className="small">Versement mensuel</label>
-          <input id="s-v" type="range" min="0" max="4000" step="50" value={f.versement} onChange={set('versement')} disabled={DEMO} /><span className="num small r">{fmtEur(f.versement)}</span></div>
+          <Range id="s-v" k="versement" value={f.versement} onChange={set('versement')} /><span className="num small r">{fmtEur(f.versement)}</span></div>
         <div className="slider-row"><label htmlFor="s-r" className="small">Rendement annuel</label>
-          <input id="s-r" type="range" min="0" max="10" step="0.5" value={f.rendement} onChange={set('rendement')} disabled={DEMO} /><span className="num small">{fmtPct(f.rendement, false)}</span></div>
+          <Range id="s-r" k="rendement" value={f.rendement} onChange={set('rendement')} /><span className="num small">{fmtPct(f.rendement, false)}</span></div>
         <div className="slider-row"><label htmlFor="s-s" className="small">Volatilité annuelle</label>
-          <input id="s-s" type="range" min="0" max="30" step="1" value={f.volatilite} onChange={set('volatilite')} disabled={DEMO} /><span className="num small">{fmtPct(f.volatilite, false)}</span></div>
+          <Range id="s-s" k="volatilite" value={f.volatilite} onChange={set('volatilite')} /><span className="num small">{fmtPct(f.volatilite, false)}</span></div>
       </div>
       <p className="muted small" style={{ marginBottom: 0 }}>
         Montants en euros d'aujourd'hui (inflation de {fmtPct(sim.inflation, false)} déduite). Une projection n'est pas une garantie.
-        {DEMO ? ' Les réglages sont figés dans la démo en ligne.' : ' Les valeurs par défaut viennent des Objectifs et des Hypothèses de ton Excel.'}
+        {DEMO ? ' Dans la démo en ligne, les curseurs avancent par paliers : les résultats y sont calculés à l\'avance.' : ' Les valeurs par défaut viennent des Objectifs et des Hypothèses de ton Excel.'}
       </p>
     </section>
   )

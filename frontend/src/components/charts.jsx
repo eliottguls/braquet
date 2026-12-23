@@ -1,6 +1,6 @@
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, LineChart, Pie, PieChart,
-  ResponsiveContainer, Sankey, Tooltip, XAxis, YAxis, ReferenceLine,
+  ResponsiveContainer, Sankey, Tooltip, XAxis, YAxis, ReferenceLine, ReferenceDot,
 } from 'recharts'
 import { fmtDate, fmtEur, fmtMonth, fmtPct, colorOf, isDiscret, ACCENT } from '../lib.js'
 
@@ -330,6 +330,40 @@ export function FanChart({ data, target, height = 260 }) {
             </div>) : null} />
           <Area dataKey="band" stroke="none" fill={ACCENT} fillOpacity={0.18} isAnimationActive={false} />
           <Line dataKey="p50" stroke={ACCENT} strokeWidth={2} dot={false} isAnimationActive={false} />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </>
+  )
+}
+
+// Cours d'un titre, prix de revient moyen en pointillés, achats (vert) et ventes (rouge) au prix payé
+export function PriceChart({ data, ops = [], height = 260 }) {
+  if (!data?.length) return <div className="muted small" style={{ height: 80 }}>Pas de cours pour ce titre : ajoute son ticker dans l'onglet Supports.</div>
+  const span = (new Date(data.at(-1).d) - new Date(data[0].d)) / 864e5
+  const fmtX = (d) => span > 120 ? fmtMonth(d) : fmtDate(d, { day: '2-digit', month: 'short' })
+  const first = data[0].d
+  const dots = ops.filter((o) => (o.type === 'achat' || o.type === 'vente') && o.prix_unitaire != null && o.date >= first)
+    .map((o) => ({ ...o, x: (data.find((p) => p.d >= o.date) || data.at(-1)).d }))
+  const hasPru = data.some((p) => p.pru != null)
+  return (
+    <>
+      <div className="legend" style={{ marginBottom: 8 }}>
+        <span><i style={{ background: ACCENT }} />Cours</span>
+        {hasPru && <span><i style={{ background: TEXT2 }} />Prix de revient moyen</span>}
+        {dots.some((o) => o.type === 'achat') && <span><i className="box" style={{ background: '#5bc27a', borderRadius: '50%' }} />Achat</span>}
+        {dots.some((o) => o.type === 'vente') && <span><i className="box" style={{ background: '#f07c74', borderRadius: '50%' }} />Vente</span>}
+      </div>
+      <ResponsiveContainer width="100%" height={height}>
+        <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+          <CartesianGrid vertical={false} stroke={GRID} />
+          <XAxis dataKey="d" ticks={dateTicks(data)} tickFormatter={fmtX} tick={tick} axisLine={{ stroke: AXIS }} tickLine={false} />
+          <YAxis orientation="right" tick={tick} tickFormatter={(v) => isDiscret() ? '•••' : v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} axisLine={false} tickLine={false} width={52} domain={['auto', 'auto']} />
+          <Tooltip cursor={{ stroke: TEXT2, strokeWidth: 1 }} content={<Tip rows={(p) => p.filter((x) => x.value != null).map((x) => ({
+            color: x.stroke, value: fmtEur(x.value, 2), name: x.dataKey === 'cours' ? 'cours' : 'prix de revient moyen',
+          }))} />} />
+          {hasPru && <Line type="stepAfter" dataKey="pru" stroke={TEXT2} strokeWidth={1.5} strokeDasharray="5 4" dot={false} connectNulls={false} isAnimationActive={false} />}
+          <Line type="monotone" dataKey="cours" stroke={ACCENT} strokeWidth={2} dot={false} isAnimationActive={false} />
+          {dots.map((o, i) => <ReferenceDot key={i} x={o.x} y={o.prix_unitaire} r={5} fill={o.type === 'achat' ? '#5bc27a' : '#f07c74'} stroke="#10171b" strokeWidth={2} ifOverflow="extendDomain" />)}
         </ComposedChart>
       </ResponsiveContainer>
     </>

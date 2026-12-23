@@ -5,6 +5,12 @@ import { createContext, useContext, useEffect, useState, useCallback } from 'rea
 export const DEMO = import.meta.env.VITE_DEMO === '1'
 export const BASE = import.meta.env.BASE_URL || '/'
 
+// Curseurs : dans la démo en ligne, il n'y a pas de serveur pour recalculer ;
+// les résultats sont calculés à l'avance pour ces paliers (même grille que tools/export_demo.py).
+export const SLIDERS = DEMO
+  ? { versement: [0, 3000, 100], rendement: [2, 9, 1], volatilite: [5, 25, 5], reequilibrage: [0, 3000, 100] }
+  : { versement: [0, 4000, 50], rendement: [0, 10, 0.5], volatilite: [0, 30, 1], reequilibrage: [0, 5000, 50] }
+
 function demoFile(path) {
   const [p, q = ''] = path.split('?')
   const params = [...new URLSearchParams(q).entries()].sort(([a], [b]) => a.localeCompare(b))

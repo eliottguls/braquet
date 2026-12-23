@@ -707,6 +707,54 @@ class Engine:
                 for r in self.t["credits"][self.t["credits"]["id_compte"] == a.id].to_dict("records")]
         return row
 
+    # ------------------------------------------------------------------ fiche d'un titre
+    def security(self, isin: str, period: str) -> dict | None:
+        """Cours d'un titre sur la période, opérations sur ce titre (tous comptes) et PRU dans le temps."""
+        held = [(a, a.positions.get(isin)) for a in self.accounts.values()]
+        ops = [(a, o) for a in self.accounts.values() for o in a.ops if o.get("isin") == isin]
+        if isin not in self.supports and not ops:
+            return None
+        s = self.period_start(period)
+        qty = sum(p["qty"] for _, p in held if p)
+        cost = sum(p["cost"] for _, p in held if p)
+        holders = [{"id": a.id, "nom": a.nom, "quantite": _r(p["qty"], 6)} for a, p in held if p]
+        row = self._position_row(isin, qty, cost, s, holders)
+        px = self.P[isin].dropna() if isin in self.P else pd.Series(dtype=float)
+        # PRU après chaque opération, tous comptes confondus (coût moyen pondéré, frais d'achat inclus)
+        q_run, c_run, pru_pts, events = 0.0, 0.0, [], []
+        for a, o in sorted(ops, key=lambda x: (x[1]["date"], OP_ORDER.get(x[1]["type"], 9))):
+            q = o.get("quantite") or 0.0
+            if o["type"] == "achat":
+                q_run += q
+                c_run += (o["montant"] or 0.0) + (o["frais"] or 0.0)
+            elif o["type"] == "vente" and q_run:
+                c_run -= c_run / q_run * q
+                q_run -= q
+            pru_pts.append((pd.Timestamp(o["date"]), c_run / q_run if q_run > 1e-9 else None))
+            events.append({"date": o["date"], "type": o["type"], "compte": a.nom, "quantite": o.get("quantite"),
+                           "prix_unitaire": o.get("prix_unitaire"), "montant": o["montant"], "frais": o.get("frais")})
+        pru = pd.Series({d: v for d, v in pru_pts}, dtype=float).groupby(level=0).last() if pru_pts else pd.Series(dtype=float)
+        serie = []
+        if len(px):
+            window = px[px.index >= s]
+            if len(window) > 400:
+                window = window.iloc[np.linspace(0, len(window) - 1, 400).astype(int)]
+            pru_d = pru.reindex(px.index.union(pru.index)).sort_index().ffill().reindex(window.index) if len(pru) else None
+            for d, v in window.items():
+                pv = pru_d.get(d) if pru_d is not None else None
+                serie.append({"d": d.date().isoformat(), "cours": _r(float(v), 4),
+                              "pru": _r(float(pv), 4) if pv is not None and not pd.isna(pv) else None})
+        first = float(px[px.index >= s].iloc[0]) if len(px[px.index >= s]) else None
+        last = float(px.iloc[-1]) if len(px) else None
+        sup = self.supports.get(isin) or {}
+        return {**row, "zone": sup.get("zone"), "secteur": sup.get("secteur"), "devise": sup.get("devise"),
+                "periode": period, "debut": s.date().isoformat(),
+                "perf_periode": _r((last / first - 1) * 100) if first and last else None,
+                "plus_haut": _r(float(px[px.index >= s].max()), 4) if len(px[px.index >= s]) else None,
+                "plus_bas": _r(float(px[px.index >= s].min()), 4) if len(px[px.index >= s]) else None,
+                "serie": serie, "operations": list(reversed(events)),
+                "dividendes": _r(sum((e["montant"] or 0) - (e["frais"] or 0) for e in events if e["type"] == "dividende"))}
+
     # ------------------------------------------------------------------ objectifs
     def goals(self) -> dict:
         obj = self.t.get("objectifs", pd.DataFrame())

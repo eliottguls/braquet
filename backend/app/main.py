@@ -201,6 +201,14 @@ def positions(period: str = "TOUT"):
     return engine().positions(_period(period))
 
 
+@app.get("/api/securities/{isin}")
+def security(isin: str, period: str = "1A"):
+    r = engine().security(isin, _period(period))
+    if r is None:
+        raise HTTPException(404, "Titre inconnu.")
+    return r
+
+
 @app.get("/api/goals")
 def goals():
     return engine().goals()

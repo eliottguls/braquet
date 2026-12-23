@@ -100,6 +100,8 @@ a.list-row:hover, button.list-row:hover { border-color: var(--axis); background:
 .list-row .right { text-align: right; }
 .list-row .right .row { justify-content: flex-end; }
 td.r .row { justify-content: flex-end; flex-wrap: nowrap; }
+.sec-link { font-weight: 600; color: var(--text); text-decoration: underline; text-decoration-color: var(--axis); text-underline-offset: 3px; }
+.sec-link:hover { text-decoration-color: var(--accent); }
 .icon-dot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 13px; }
 .group-head { display: flex; justify-content: space-between; align-items: baseline; margin: 22px 2px 10px; }
 .group-head h3 { margin: 0; font-size: 15px; font-weight: 650; font-stretch: 108%; color: var(--text); }
@@ -196,6 +198,7 @@ table.data tr.total td { font-weight: 650; }
   .month-nav { width: 100%; }
   .month-nav .select { flex: 1; }
   .slider-row { grid-template-columns: 1fr 80px; }
+  .slider-row input[type=range] { height: 36px; }
   .slider-row label { grid-column: 1 / -1; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .alloc-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }

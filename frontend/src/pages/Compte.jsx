@@ -60,7 +60,7 @@ function PositionsTable({ a }) {
         <tbody>
           {a.positions.map((p) => (
             <tr key={p.isin}>
-              <td><div style={{ fontWeight: 600 }}>{p.nom}</div><div className="muted small">{p.isin}{p.ter != null ? ` · frais ${fmtPct(p.ter * 100, false)}/an` : ''}</div></td>
+              <td><Link to={`/titre/${encodeURIComponent(p.isin)}`} className="sec-link">{p.nom}</Link><div className="muted small">{p.isin}{p.ter != null ? ` · frais ${fmtPct(p.ter * 100, false)}/an` : ''}</div></td>
               <td className="r hide-sm">{fmtNum(p.quantite)}</td><td className="r hide-sm">{fmtEur(p.pru, 2)}</td><td className="r hide-sm">{fmtEur(p.prix_de_revient, 2)}</td>
               <td className="r hide-sm" title={`Source : ${p.source_prix}`}>{fmtEur(p.prix_actuel, 2)}</td><td className="r">{fmtEur(p.valeur, 2)}</td>
               <td className="r"><Delta value={p.plus_value} pct={p.plus_value_pct} dec={2} /></td>

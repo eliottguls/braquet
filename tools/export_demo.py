@@ -55,6 +55,12 @@ urls += [f"/api/{e}?period={p}" for e in ("accounts", "positions", "analysis") f
 urls += ["/api/budget", "/api/simulation", "/api/dividends", "/api/taxes", "/api/rebalance"]
 mois = sorted({d.strftime("%Y-%m") for d in tables["mouvements"]["date"] if d})
 urls += [f"/api/budget?mois={m}" for m in mois]
+# curseurs de la démo : mêmes paliers que SLIDERS dans frontend/src/lib.js
+urls += [f"/api/simulation?versement={v}&rendement={r}&volatilite={s}"
+         for v in range(0, 3001, 100) for r in range(2, 10) for s in range(5, 26, 5)]
+urls += [f"/api/rebalance?versement={v}" for v in range(0, 3001, 100)]
+isins = [i for i in tables["supports"]["isin"] if i]
+urls += [f"/api/securities/{i}?period={p}" for i in isins for p in periods]
 ids = [r["id_compte"] for r in tables["comptes"].to_dict("records")]
 urls += [f"/api/accounts/{i}?period={p}" for i in ids for p in periods]
 
