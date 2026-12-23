@@ -1,8 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useApi, useApp, fmtEur, fmtPct, fmtDate, untilLabel, colorOf } from '../lib.js'
+import { useApi, useApp, fmtEur, fmtPct, fmtDate, untilLabel, colorOf, DEMO } from '../lib.js'
 import { Empty, ErrorBox, Status, Ticks, IconDot } from '../components/ui.jsx'
-import { GoalChart } from '../components/charts.jsx'
+import { GoalChart, FanChart } from '../components/charts.jsx'
 
 export default function Objectifs() {
   const { status } = useApp()
@@ -50,6 +50,7 @@ export default function Objectifs() {
         ))}
       </div>
       {open && <Detail g={goals.find((x) => x.poche === open)} />}
+      <Independance />
     </>
   )
 }
@@ -87,6 +88,49 @@ function Detail({ g }) {
         <div><h3 className="small muted">Règle de gestion</h3><p className="small" style={{ margin: 0 }}>{g.regle_de_gestion || '—'}</p>
           {g.supports_adaptes && <p className="small muted">Supports adaptés : {g.supports_adaptes}</p>}</div>
       </div>
+    </section>
+  )
+}
+
+function Independance() {
+  const [form, setForm] = useState(null)
+  const [query, setQuery] = useState('')
+  const { data: sim } = useApi(`/api/simulation${query}`)
+  useEffect(() => {
+    if (sim && !form) setForm({ versement: sim.versement, rendement: sim.rendement, volatilite: sim.volatilite })
+  }, [sim, form])
+  useEffect(() => {
+    if (!form || DEMO) return
+    const t = setTimeout(() => setQuery(`?versement=${form.versement}&rendement=${form.rendement}&volatilite=${form.volatilite}`), 350)
+    return () => clearTimeout(t)
+  }, [form])
+  if (!sim) return null
+  const f = form || sim
+  const set = (k) => (e) => setForm({ ...f, [k]: Number(e.target.value) })
+  const p = sim.proba_10_20_30
+  return (
+    <section className="card" style={{ marginTop: 16 }}>
+      <div className="card-title"><h2>Indépendance financière</h2><span className="muted small">{sim.scenarios.toLocaleString('fr-FR')} scénarios de marché simulés</span></div>
+      <div className="kpis" style={{ marginBottom: 16 }}>
+        <div className="kpi"><div className="muted small">Capital visé</div><div className="v num">{sim.cible != null ? fmtEur(sim.cible) : '—'}</div>
+          <div className="muted small">{sim.depenses_mensuelles != null ? `${fmtEur(sim.depenses_mensuelles)}/mois de dépenses ÷ ${fmtPct(sim.taux_retrait, false)}` : 'renseigne depenses_mensuelles'}</div></div>
+        <div className="kpi"><div className="muted small">Atteint vers</div><div className="v num">{sim.date_mediane || 'au-delà de ' + (new Date().getFullYear() + sim.annees)}</div><div className="muted small">une fois sur deux</div></div>
+        <div className="kpi"><div className="muted small">Probabilité</div><div className="v num">{p['20'] != null ? `${Math.round(p['20'])} %` : '—'}</div><div className="muted small">dans 20 ans ({p['10'] != null ? Math.round(p['10']) : '—'} % à 10 ans, {p['30'] != null ? Math.round(p['30']) : '—'} % à 30 ans)</div></div>
+        <div className="kpi"><div className="muted small">Capital de départ</div><div className="v num">{fmtEur(sim.capital_depart)}</div><div className="muted small">patrimoine brut hors immobilier</div></div>
+      </div>
+      <FanChart data={sim.serie} target={sim.cible} />
+      <div style={{ marginTop: 16 }}>
+        <div className="slider-row"><label htmlFor="s-v" className="small">Versement mensuel</label>
+          <input id="s-v" type="range" min="0" max="4000" step="50" value={f.versement} onChange={set('versement')} disabled={DEMO} /><span className="num small r">{fmtEur(f.versement)}</span></div>
+        <div className="slider-row"><label htmlFor="s-r" className="small">Rendement annuel</label>
+          <input id="s-r" type="range" min="0" max="10" step="0.5" value={f.rendement} onChange={set('rendement')} disabled={DEMO} /><span className="num small">{fmtPct(f.rendement, false)}</span></div>
+        <div className="slider-row"><label htmlFor="s-s" className="small">Volatilité annuelle</label>
+          <input id="s-s" type="range" min="0" max="30" step="1" value={f.volatilite} onChange={set('volatilite')} disabled={DEMO} /><span className="num small">{fmtPct(f.volatilite, false)}</span></div>
+      </div>
+      <p className="muted small" style={{ marginBottom: 0 }}>
+        Montants en euros d'aujourd'hui (inflation de {fmtPct(sim.inflation, false)} déduite). Une projection n'est pas une garantie.
+        {DEMO ? ' Les réglages sont figés dans la démo en ligne.' : ' Les valeurs par défaut viennent des Objectifs et des Hypothèses de ton Excel.'}
+      </p>
     </section>
   )
 }

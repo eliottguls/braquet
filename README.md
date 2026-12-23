@@ -42,6 +42,7 @@ Un import est refusé tant qu'il reste une erreur, et les données précédentes
 - **Crédits** : capital restant dû et échéancier.
 - **Frais et diversification** : coût des frais sur 30 ans par support et par enveloppe, répartition par zone, secteur et taille.
 - **Budget** : chaque mouvement est classé par la première règle dont le mot-clé apparaît dans le libellé (une catégorie saisie à la main l'emporte). Revenus, dépenses, épargne, reste du mois, flux, tendance sur 12 mois et abonnements détectés (même libellé, montant stable, environ tous les mois).
+- **Indépendance financière** : 2 000 scénarios de marché (Monte-Carlo) en euros d'aujourd'hui. Le capital visé vaut tes dépenses annuelles divisées par `taux_retrait` (4 % par défaut) ; l'app donne l'année médiane et la probabilité d'y arriver dans 10, 20 et 30 ans.
 
 Si tu ne saisis que tes achats, l'app compte automatiquement les versements qui les ont financés. L'abondement est compté comme un gain, pas comme un versement personnel.
 

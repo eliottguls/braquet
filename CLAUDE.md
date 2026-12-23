@@ -22,4 +22,4 @@ App locale perso de suivi de patrimoine (clone de Finary), alimentée par un cla
 - Ne jamais versionner `data/` (données personnelles).
 
 ## Prochaines étapes (V2)
-Scanner de frais, dividendes à venir par titre, diversification géographique et sectorielle, budget (onglets Mouvements et Règles), simulateur Monte-Carlo, export PDF, serveur MCP local.
+Dividendes à venir par titre, export PDF du bilan, serveur MCP local. Déjà faits : scanner de frais, diversification, budget, simulateur Monte-Carlo.

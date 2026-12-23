@@ -164,6 +164,8 @@ hyp = [
      "Hors frais du contrat.", "Ordre de grandeur, à vérifier sur la fiche de l'ETF"),
     ("inflation", "Inflation annuelle supposée", 0.02, PCT,
      "Même hypothèse que l'objectif d'indépendance financière de Finary.", "finary.com/fr/objectifs, consulté le 21/12/2026"),
+    ("taux_retrait", "Taux de retrait pour vivre de son capital (simulation)", 0.04, PCT,
+     "Cible d'indépendance financière = dépenses annuelles / ce taux. 4 % est un repère courant, à ajuster.", "Hypothèse à ajuster"),
     ("volatilite_actions", "Volatilité annuelle des actions (simulation)", None, PCT,
      "À renseigner avant la V2 (simulateur Monte-Carlo).", "À compléter"),
     ("revenu_net_imposable", "Revenu net imposable annuel", None, EUR0,

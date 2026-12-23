@@ -1077,6 +1077,55 @@ class Engine:
                                   "sous_categorie": r["sous_categorie"], "montant": _r(r["montant"]), "nature": r["nature"]}
                                  for r in tx.to_dict("records")]}
 
+    # ------------------------------------------------------------------ simulation
+    def simulation(self, versement: float | None = None, rendement: float | None = None,
+                   volatilite: float | None = None, annees: int = 40, scenarios: int = 2000, seed: int = 42) -> dict:
+        """Indépendance financière par Monte-Carlo, en euros d'aujourd'hui.
+
+        Capital de départ : patrimoine brut hors immobilier. Cible : dépenses annuelles / taux de retrait.
+        Rendements mensuels log-normaux, inflation déduite, versement constant en euros d'aujourd'hui.
+        """
+        start_cap = float(sum(float(a.value.iloc[-1]) for a in self.accounts.values()
+                              if not a.is_liability and a.type != "Immobilier"))
+        obj = self.t.get("objectifs", pd.DataFrame())
+        planned = float(pd.to_numeric(obj.get("versement_mensuel", pd.Series(dtype=float)), errors="coerce").fillna(0).sum()) if len(obj) else 0.0
+        if versement is None:
+            versement = planned if planned > 0 else (self.hyp_num("solde_mensuel_prevu", 0.0) or 0.0)
+        r = rendement if rendement is not None else self.hyp_num("rendement_actions", 0.05)
+        vol = volatilite if volatilite is not None else self.hyp_num("volatilite_actions", 0.15)
+        infl = self.hyp_num("inflation", 0.02)
+        withdraw = self.hyp_num("taux_retrait", 0.04)
+        dep = self.hyp_num("depenses_mensuelles")
+        target = dep * 12 / withdraw if dep and withdraw else None
+        rng = np.random.default_rng(seed)
+        mu = math.log(1 + r) / 12
+        s = vol / math.sqrt(12)
+        defl = (1 + infl) ** (-1 / 12)
+        W = np.full(scenarios, start_cap, dtype=float)
+        reached = np.zeros(scenarios, dtype=bool)
+        first_year = np.full(scenarios, np.nan)
+        serie, proba = [], []
+        for y in range(1, annees + 1):
+            for _ in range(12):
+                g = np.exp(mu - 0.5 * s * s + s * rng.standard_normal(scenarios)) * defl
+                W = W * g + versement
+            if target:
+                hit = (W >= target) & ~reached
+                first_year[hit] = y
+                reached |= W >= target
+            p10, p50, p90 = np.percentile(W, [10, 50, 90])
+            serie.append({"annee": y, "p10": _r(p10), "p50": _r(p50), "p90": _r(p90)})
+            proba.append({"annee": y, "proba": _r(float(reached.mean() * 100), 1) if target else None})
+        serie.insert(0, {"annee": 0, "p10": _r(start_cap), "p50": _r(start_cap), "p90": _r(start_cap)})
+        med = float(np.nanmedian(first_year)) if target and np.isfinite(first_year).sum() > scenarios / 2 else None
+        return {"capital_depart": _r(start_cap), "versement": _r(versement), "rendement": _r(r * 100, 2),
+                "volatilite": _r(vol * 100, 2), "inflation": _r(infl * 100, 2), "taux_retrait": _r(withdraw * 100, 2),
+                "depenses_mensuelles": _r(dep), "cible": _r(target), "scenarios": scenarios, "annees": annees,
+                "annee_mediane": int(med) if med is not None else None,
+                "date_mediane": str(self.today.year + int(med)) if med is not None else None,
+                "proba": proba, "serie": serie,
+                "proba_10_20_30": {str(k): next((p["proba"] for p in proba if p["annee"] == k), None) for k in (10, 20, 30)}}
+
     def credits(self) -> list[dict]:
         out = []
         cr = self.t.get("credits", pd.DataFrame())
