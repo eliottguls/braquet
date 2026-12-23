@@ -18,7 +18,7 @@ import numpy as np
 import pandas as pd
 
 CATEGORY_OF_TYPE = {
-    "Livret A": "Livrets", "LDDS": "Livrets", "LEP": "Livrets", "Livret Jeune": "Livrets",
+    "Livret A": "Livrets", "LDDS": "Livrets", "LEP": "Livrets", "Livret Jeune": "Livrets", "Livret": "Livrets",
     "PEL": "Livrets", "Compte courant": "Comptes bancaires",
     "PEA": "Comptes d'investissement", "CTO": "Comptes d'investissement",
     "Assurance-vie": "Assurance-vie",
@@ -39,7 +39,7 @@ PERIODS = ["7J", "1M", "YTD", "1A", "TOUT"]
 
 
 def default_class(acc_type: str) -> str:
-    if acc_type in ("Livret A", "LDDS", "LEP", "Livret Jeune", "PEL"):
+    if acc_type in ("Livret A", "LDDS", "LEP", "Livret Jeune", "Livret", "PEL"):
         return "Livrets"
     if acc_type == "Compte courant":
         return "Liquidités"
@@ -68,7 +68,7 @@ def xirr(flows: list[tuple[pd.Timestamp, float]]) -> float | None:
         return None
     d0 = min(d for d, _ in flows)
     span = (max(d for d, _ in flows) - d0).days
-    if span < 1:
+    if span < 60:   # annualiser quelques semaines donnerait un taux absurde
         return None
 
     def npv(r):
@@ -139,6 +139,8 @@ class Account:
     fees: float = 0.0
     abondement: float = 0.0
     implicit_deposits: float = 0.0
+    history: str | None = None              # passé recalculé : « operations » ou « constant »
+    gain_before: float = 0.0                # plus-values réalisées avant la reprise du compte
     ops: list = field(default_factory=list)
 
     @property
@@ -148,6 +150,9 @@ class Account:
     @property
     def is_liability(self) -> bool:
         return self.type == "Crédit"
+
+
+from . import compositions, recurrents  # noqa: E402
 
 
 class Engine:
@@ -197,6 +202,19 @@ class Engine:
             if len(df):
                 dates += [d for d in df[col] if d is not None]
         start = pd.Timestamp(min(dates)) if dates else self.today
+        # comptes suivis par leur solde : leurs opérations permettent de remonter avant le premier solde connu
+        mv = t.get("mouvements", pd.DataFrame())
+        self._flows: dict[str, pd.Series] = {}
+        if len(mv) and len(soldes):
+            m = mv[mv["id_compte"].isin(set(soldes["id_compte"])) & mv["date"].notna() & mv["montant"].notna()]
+            for cid, g in m.groupby("id_compte"):
+                self._flows[cid] = pd.Series(g["montant"].astype(float).values, index=pd.to_datetime(g["date"].values)).groupby(level=0).sum().sort_index()
+        taken = [pd.Timestamp(d) for d in comptes["reprise_au"] if d is not None and not pd.isna(d)] if "reprise_au" in comptes else []
+        first_op = pd.Timestamp(min([d for d in ops["date"] if d is not None])) if len(ops) else None
+        if taken and first_op is not None and max(taken) <= first_op:
+            start = max(taken)      # avant la reprise d'un compte, le patrimoine total est inconnu : la courbe commence là
+        elif self._flows:
+            start = min([start] + [f.index[0] for f in self._flows.values()])
         start = min(start, self.today)
         self.days = pd.date_range(start, self.today, freq="D")
         self.start = self.days[0]
@@ -211,6 +229,9 @@ class Engine:
                         poche=r.get("poche"), etablissement=r.get("etablissement"),
                         info={k: (v.isoformat() if isinstance(v, dt.date) else v) for k, v in r.items()
                               if not str(k).startswith("_")})
+            before = lambda k: 0.0 if r.get(k) is None or pd.isna(r.get(k)) else float(r[k])  # noqa: E731
+            a.gain_before = before("gains_anterieurs")
+            a.realized, a.fees = a.gain_before, before("frais_anterieurs")
             self.accounts[a.id] = a
 
         zeros = pd.Series(0.0, index=self.days)
@@ -228,7 +249,7 @@ class Engine:
                 a.kind = "soldes"
                 s = pd.Series({pd.Timestamp(d): v for d, v in zip(a_sol["date"], a_sol["solde"])})
                 s = s.groupby(level=0).last()
-                a.value = s.reindex(self.days.union(s.index)).sort_index().ffill().reindex(self.days).fillna(0.0)
+                a.value = self._balance_history(a, s)
             elif len(a_vm):
                 a.kind = "manuel"
                 s = pd.Series({pd.Timestamp(d): v for d, v in zip(a_vm["date"], a_vm["valeur"])})
@@ -238,6 +259,33 @@ class Engine:
             else:
                 a.kind = "vide"
                 a.value = zeros.copy()
+
+    def _balance_history(self, a: Account, s: pd.Series) -> pd.Series:
+        """Solde quotidien : soldes connus, reliés et prolongés vers le passé par les opérations du compte."""
+        f = self._flows.get(a.id)
+        s = s.astype(float).sort_index()
+        full = self.days.union(s.index)
+        base = s.reindex(full).ffill()
+        first = s.index[0]
+        if f is not None:
+            cum = f.reindex(full.union(f.index)).fillna(0.0).cumsum()
+            for i, d in enumerate(s.index):      # entre deux soldes : opérations, seulement si elles expliquent l'écart
+                nxt = s.index[i + 1] if i + 1 < len(s) else None      # après le dernier solde, on garde celui de la banque
+                if nxt is None or abs(s.iloc[i] + cum[nxt] - cum[d] - s.iloc[i + 1]) > 1:
+                    continue
+                span = full[(full >= d) & (full < nxt)]
+                base.loc[span] = s.iloc[i] + (cum.reindex(span) - cum[d])
+            back = full[full < first]
+            if len(back) and f.index[0] < first:
+                base.loc[back] = s.iloc[0] - (cum[first] - cum.reindex(back))
+                a.history = "operations"
+        if a.history is None and a.info.get("solde_constant"):      # aucun historique : on suppose le solde inchangé
+            base = base.fillna(s.iloc[0])
+            a.history = "constant"
+        opened = a.info.get("date_ouverture")
+        if isinstance(opened, str):
+            base.loc[base.index < pd.Timestamp(opened)] = 0.0
+        return base.reindex(self.days).fillna(0.0)
 
     def _build_prices(self, ops: pd.DataFrame, vm: pd.DataFrame):
         isins = sorted(set(self.supports) | set(ops["isin"].dropna()) if len(ops) else set(self.supports))
@@ -434,6 +482,20 @@ class Engine:
             s = s.iloc[keep]
         return [{"d": d.date().isoformat(), "v": _r(v)} for d, v in s.items()]
 
+    def period_gain(self, a: Account, s: pd.Timestamp, e: pd.Timestamp | None = None) -> tuple[float, float]:
+        """(gain hors versements, base) d'un compte suivi par opérations. Seule définition du gain, pour tous les écrans.
+
+        Depuis l'origine, le premier jour compte aussi (achats au prix payé), sauf pour un compte repris en route :
+        ses gains d'avant la reprise n'appartiennent pas à la période."""
+        e = e or self.today
+        taken = a.info.get("reprise_au")
+        v_s = float(a.value.get(s, 0.0))
+        f = a.ext_flows[(a.ext_flows.index > s) & (a.ext_flows.index <= e)]
+        if s <= self.start and (taken is None or pd.isna(taken)):
+            v_s, f = 0.0, a.ext_flows[a.ext_flows.index <= e]
+        flows = float(f.sum())
+        return float(a.value.get(e, 0.0)) - v_s - flows, v_s + max(flows, 0.0)
+
     def variation(self, accs: list[Account], s: pd.Timestamp, e: pd.Timestamp | None = None) -> dict:
         e = e or self.today
         tot = self.total_series(accs)
@@ -446,8 +508,8 @@ class Engine:
                "variation_pct": _r((v_e - v_s) / abs(v_s) * 100) if abs(v_s) > 0.005 else None,
                "versements": _r(net_flows) if flows_known else None}
         if flows_known:
-            gain = v_e - v_s - net_flows
-            base = v_s + max(net_flows, 0)
+            parts = [self.period_gain(a, s, e) for a in assets if a.kind == "operations"]
+            gain, base = sum(g for g, _ in parts), sum(b for _, b in parts)
             out["plus_value"] = _r(gain)
             out["plus_value_pct"] = _r(gain / base * 100) if base > 0.005 else None
         else:
@@ -496,7 +558,7 @@ class Engine:
 
     def benchmark(self, s: pd.Timestamp, e: pd.Timestamp | None = None) -> tuple[str | None, float | None, pd.Series | None]:
         e = e or self.today
-        tk = self.hyp_str("indice_reference")
+        tk = self.hyp_str("indice_reference", "CW8.PA")
         if not tk or not len(self.prices):
             return tk, None, None
         g = self.prices[self.prices["ticker"] == tk]
@@ -580,7 +642,14 @@ class Engine:
         brut = self.total_series(self.accounts_for_view("brut"))
         net = self.total_series(self.accounts_for_view("net"))
         fin = self.total_series(self.accounts_for_view("financier"))
+        # d'où vient la variation : placements, crédits, et le reste est de l'argent mis de côté (ou dépensé)
+        gain = sum(self.period_gain(a, s)[0] for a in accs if a.kind == "operations")
+        credit = sum(float(a.value.iloc[-1]) - float(a.value.get(s, 0.0)) for a in accs if a.is_liability)
+        origin = {"epargne": _r((var["variation"] or 0) - gain - credit),
+                  "bourse": _r(gain) if any(a.kind == "operations" for a in accs) else None,
+                  "credit": _r(credit) if any(a.is_liability for a in accs) else None}
         return {
+            "origine": origin, "historique_estime": [a.nom for a in accs if a.history == "constant"],
             "vue": view, "periode": period, "debut": s.date().isoformat(), "fin": self.today.date().isoformat(),
             "total": _r(float(tot.iloc[-1])) if len(tot) else 0,
             "totaux": {"brut": _r(float(brut.iloc[-1])), "net": _r(float(net.iloc[-1])),
@@ -615,7 +684,7 @@ class Engine:
         return {"id": a.id, "nom": a.nom, "type": a.type, "categorie": a.category, "poche": a.poche,
                 "etablissement": a.etablissement, "source": a.kind, "passif": a.is_liability,
                 "valeur": v["fin"], "variation": v["variation"], "variation_pct": v["variation_pct"],
-                "plus_value": v["plus_value"], "plus_value_pct": v["plus_value_pct"],
+                "plus_value": v["plus_value"], "plus_value_pct": v["plus_value_pct"], "historique": a.history,
                 "serie": self.downsample(a.value, s, 40)}
 
     def accounts_list(self, period: str) -> dict:
@@ -695,7 +764,7 @@ class Engine:
                         "plus_values_realisees": _r(a.realized), "dividendes": _r(a.dividends),
                         "frais": _r(a.fees), "abondement": _r(a.abondement),
                         "versements_deduits": _r(a.implicit_deposits),
-                        "versements_nets": _r(float(a.ext_flows.sum())) if a.ext_flows is not None else None,
+                        "versements_nets": _r(float(a.ext_flows.sum()) - a.gain_before) if a.ext_flows is not None else None,
                         "repartition": [{"nom": k, "valeur": _r(v)} for k, v in sorted(
                             self.breakdown(a, self.today).items(), key=lambda kv: -kv[1])]},
         })
@@ -747,7 +816,10 @@ class Engine:
         first = float(px[px.index >= s].iloc[0]) if len(px[px.index >= s]) else None
         last = float(px.iloc[-1]) if len(px) else None
         sup = self.supports.get(isin) or {}
-        return {**row, "zone": sup.get("zone"), "secteur": sup.get("secteur"), "devise": sup.get("devise"),
+        c = compositions.of(isin)
+        contenu = {**{k: c[k] for k in ("indice", "date", "source", "entreprises", "capitalisant")},
+                   **{k: [{"nom": n, "part": v} for n, v in c[k].items()] for k in ("pays", "secteurs", "top")}} if c else None
+        return {**row, "contenu": contenu, "zone": sup.get("zone"), "secteur": sup.get("secteur"), "devise": sup.get("devise"),
                 "periode": period, "debut": s.date().isoformat(),
                 "perf_periode": _r((last / first - 1) * 100) if first and last else None,
                 "plus_haut": _r(float(px[px.index >= s].max()), 4) if len(px[px.index >= s]) else None,
@@ -760,12 +832,15 @@ class Engine:
         obj = self.t.get("objectifs", pd.DataFrame())
         depenses = self.hyp_num("depenses_mensuelles")
         out = []
-        for r in obj.to_dict("records"):
+        for r in obj.to_dict("records") + [self._project_row(x) for x in self.projets]:
             poche = r.get("poche")
             if not poche:
                 continue
-            accs = [a for a in self.accounts.values() if (a.poche or "") == poche and not a.is_liability]
+            app = r.get("app")
+            accs = [a for a in self.accounts.values() if not a.is_liability and (a.id in app["comptes"] if app else (a.poche or "") == poche)]
             serie = self.total_series(accs) if accs else pd.Series(0.0, index=self.days)
+            if app and not accs:
+                serie = pd.Series(float(app.get("reserve") or 0.0), index=self.days)
             current = float(serie.iloc[-1]) if len(serie) else 0.0
             target = r.get("montant_cible")
             target = float(target) if target is not None and not pd.isna(target) else None
@@ -839,13 +914,28 @@ class Engine:
                 "profil_risque": r.get("profil_risque"), "supports_adaptes": r.get("supports_adaptes"),
                 "regle_de_gestion": r.get("regle_de_gestion"),
                 "comptes": [{"id": a.id, "nom": a.nom, "valeur": _r(float(a.value.iloc[-1]))} for a in accs],
-                "historique": self.downsample(serie, self.start, 120), "projection": proj,
+                "historique": self.downsample(serie, self.start, 120) if accs else [], "projection": proj,
+                "app": app,
             }
             if depenses and poche.lower().startswith("s") and "curit" in poche.lower():
                 g["mois_couverts"] = _r(current / depenses, 1)
                 g["mois_vises"] = self.hyp_num("mois_securite")
             out.append(g)
-        return {"objectifs": out, "depenses_mensuelles": depenses}
+        reserve = sum(float(x.get("reserve") or 0) for x in self.projets if not x.get("comptes"))
+        free = sum(float(a.value.iloc[-1]) for a in self.accounts.values() if a.category in ("Comptes bancaires", "Livrets"))
+        return {"objectifs": out, "depenses_mensuelles": depenses, "reserve": _r(reserve), "disponible": _r(free),
+                "versements": _r(sum(g["versement_prevu"] or 0 for g in out if g["statut"] != "Atteint")),
+                "epargne_habituelle": _r(self.saving_habits()["epargne"]),
+                "comptes": [{"id": a.id, "nom": a.nom, "valeur": _r(float(a.value.iloc[-1]))} for a in self.accounts.values() if not a.is_liability]}
+
+    def _project_row(self, x: dict) -> dict:
+        """Projet créé dans l'app, au format d'un objectif du classeur. Rendement compté seulement si tout est placé."""
+        accs = [self.accounts[i] for i in x.get("comptes") or [] if i in self.accounts]
+        placed = bool(accs) and all(a.kind == "operations" for a in accs)
+        return {"poche": f"projet-{x['id']}", "nom": x["nom"], "montant_cible": x["cible"],
+                "date_cible": dt.date.fromisoformat(x["date"]) if x.get("date") else None, "versement_mensuel": x.get("versement") or 0.0,
+                "rendement_vise": self.hyp_num("rendement_actions", 0.05) if placed else 0.0,
+                "app": {**x, "comptes": [a.id for a in accs]}}
 
     # ------------------------------------------------------------------ analyse
     def analysis(self, period: str) -> dict:
@@ -892,7 +982,11 @@ class Engine:
         # versements nets par mois
         flows = pd.Series(0.0, index=self.days)
         for a in inv:
-            flows = flows + a.ext_flows
+            taken = a.info.get("reprise_au")
+            f = a.ext_flows
+            if isinstance(taken, str):      # la ligne de reprise n'est pas un vrai versement du mois
+                f = f.where(f.index > pd.Timestamp(taken), 0.0)
+            flows = flows + f
         fm = flows.groupby(flows.index.strftime("%Y-%m")).sum()
         return {
             "periode": period, "debut": s.date().isoformat(),
@@ -992,7 +1086,7 @@ class Engine:
         def split(field):
             out: dict[str, float] = {}
             for isin, v in by_isin.items():
-                k = ((self.supports.get(isin) or {}).get(field) or "").strip() or "Non renseigné"
+                k = self._sup_txt(isin, field) or "Non renseigné"
                 out[k] = out.get(k, 0.0) + v
             return sorted(({"nom": k, "valeur": _r(v), "part": _r(v / total * 100, 1) if total else None}
                            for k, v in out.items() if v > 0.005), key=lambda x: -(x["valeur"] or 0))
@@ -1004,7 +1098,95 @@ class Engine:
                 "plus_grosse_ligne": {"nom": (self.supports.get(top[0]) or {}).get("nom") or top[0],
                                       "part": _r(top[1] / total * 100, 1)} if top and total else None,
                 "lignes_equivalentes": _r(1 / hhi, 1) if hhi else None,
-                "zones": split("zone"), "secteurs": split("secteur"), "tailles": split("taille")}
+                "zones": split("zone"), "secteurs": split("secteur"), "tailles": split("taille"),
+                **self._look_through({i: v / total for i, v in by_isin.items() if v > 0} if total else {})}
+
+    def _sup_txt(self, isin: str, field: str) -> str:
+        v = (self.supports.get(isin) or {}).get(field)
+        return v.strip() if isinstance(v, str) else ""
+
+    def _look_through(self, weights: dict[str, float]) -> dict:
+        """Pays, secteurs et entreprises réellement détenus, en regardant à l'intérieur des ETF."""
+        pays: dict[str, float] = {}
+        sect: dict[str, float] = {}
+        top: dict[str, float] = {}
+        known, n, inconnus, sources, seen = 0.0, 0, [], [], set()
+        keys = {c["cle"] for i in weights if (c := compositions.of(i))}
+        for isin, w in weights.items():
+            c, sup = compositions.of(isin), self.supports.get(isin) or {}
+            nom, ter = sup.get("nom") or isin, sup.get("ter")
+            if c:
+                for src, dst in ((c["pays"], pays), (c["secteurs"], sect), (c["top"], top)):
+                    for k, v in src.items():
+                        dst[k] = dst.get(k, 0.0) + w * v
+                if c["cle"] not in seen and c.get("inclus_dans") not in keys:   # mêmes entreprises : comptées une fois
+                    n += c["entreprises"]
+                seen.add(c["cle"])
+                sources.append({"nom": nom, "indice": c["indice"], "date": c["date"], "source": c["source"]})
+            elif (ter is None or pd.isna(ter)) and (zone := self._sup_txt(isin, "zone")) and self.classe_of(isin) == "Actions":   # action en direct
+                pays[zone] = pays.get(zone, 0.0) + w * 100
+                k = self._sup_txt(isin, "secteur") or "Non renseigné"
+                sect[k] = sect.get(k, 0.0) + w * 100
+                top[nom] = top.get(nom, 0.0) + w * 100
+                n += 1
+            else:
+                inconnus.append(nom)
+                continue
+            known += w
+
+        def rows(d):
+            return [{"nom": k, "part": _r(v / known, 1)} for k, v in sorted(d.items(), key=lambda x: -x[1])] if known else []
+
+        p, s, t = rows(pays), rows(sect), rows(top)
+        note = None
+        if known >= 0.8:
+            named = [x for x in p if x["nom"] != compositions.AUTRES]
+            nb = sum(1 for x in named if x["part"] >= 2)
+            sector, firm = s[0], t[0]
+            crit = [
+                {"nom": "Entreprises", "points": 3 if n >= 500 else 2 if n >= 100 else 1 if n >= 20 else 0, "sur": 3,
+                 "texte": f"environ {round(n, -2) if n >= 1000 else n}" if n > 1 else "une seule"},
+                {"nom": "Pays", "points": (2 if nb >= 5 else 1 if nb >= 2 else 0) + (1 if named[0]["part"] <= 65 else 0), "sur": 3,
+                 "texte": f"{nb}, dont {named[0]['nom']} {named[0]['part']:.0f} %"},
+                {"nom": "Secteurs", "points": 2 if sector["part"] <= 30 else 1 if sector["part"] <= 45 else 0, "sur": 2,
+                 "texte": f"le premier : {sector['nom']}, {sector['part']:.0f} %"},
+                {"nom": "Plus grosse entreprise", "points": 2 if firm["part"] <= 5 else 1 if firm["part"] <= 10 else 0, "sur": 2,
+                 "texte": f"{firm['nom']}, {firm['part']:.0f} %"}]
+            note = {"points": sum(c["points"] for c in crit), "sur": 10, "criteres": crit}
+        return {"pays": p, "secteurs_reels": s, "entreprises": t[:10], "nb_entreprises": n, "couverture": _r(known * 100, 1),
+                "sans_detail": inconnus, "sources": sources, "note": note}
+
+    def holdings(self, period: str) -> dict:
+        """Résumé de l'écran Placements : valeur, versé, lignes et équivalent en ETF Monde."""
+        s = self.period_start(period)
+        inv = [a for a in self.accounts.values() if a.kind == "operations"]
+        if not inv:
+            return {"vide": True}
+        value = float(self.total_series(inv).iloc[-1])
+        verse = sum(float(a.ext_flows.sum()) - a.gain_before for a in inv)
+        rows = [p for g in self.positions(period)["groupes"] for p in g["positions"] if p["quantite"] and p["quantite"] > 1e-9]
+        rows.sort(key=lambda p: -(p["valeur"] or 0))
+        for p in rows:
+            p["part"] = _r(p["valeur"] / value * 100, 1) if p["valeur"] is not None and value > 0.005 else None
+        var = self.variation(inv, s)
+        cash = sum(float(a.cash.iloc[-1]) for a in inv if a.cash is not None)
+        return {"vide": False, "debut": s.date().isoformat(), "valeur": _r(value), "verse": _r(verse), "gain": _r(value - verse),
+                "gain_pct": _r((value - verse) / verse * 100) if verse > 0.005 else None,
+                "gain_periode": var["plus_value"], "gain_periode_pct": var["plus_value_pct"],
+                "especes": _r(cash), "lignes": rows, "equivalent": self.index_equivalent(inv, s, value)}
+
+    def index_equivalent(self, accs: list[Account], s: pd.Timestamp, value: float) -> dict | None:
+        """Valeur obtenue si, depuis s, le même argent aux mêmes dates était allé dans l'ETF de référence."""
+        tk, _, idx = self.benchmark(s)
+        if idx is None:
+            return None
+        idx = idx.reindex(self.days).ffill().bfill()
+        parts = float(self.total_series(accs).get(s, 0.0)) / float(idx[s])
+        for a in accs:
+            f = a.ext_flows[a.ext_flows.index > s]
+            parts += sum(float(x) / float(idx[d]) for d, x in f.items() if abs(x) > 1e-9)
+        v = parts * float(idx.iloc[-1])
+        return {"indice": tk, "valeur": _r(v), "ecart": _r(value - v)}
 
     # ------------------------------------------------------------------ budget
     INTERNAL = {"virement interne"}
@@ -1027,47 +1209,134 @@ class Engine:
                 hit = next(((c, sc) for k, c, sc in rules if k and k in low), None)
                 bank = r.get("categorie_banque")
                 bank = str(bank).strip() if bank is not None and not (isinstance(bank, float) and math.isnan(bank)) else ""
-                cat, sub = hit if hit else ((bank, None) if bank else ("À catégoriser", None))
+                own = None if hit else recurrents.own_transfer(lib, set(self.owner))
+                if own and float(r["montant"]) > 0:
+                    own = "Virement interne"       # l'arrivée ne compte pas : le départ est déjà compté
+                cat, sub = hit if hit else (own, None) if own else ((bank, None) if bank else ("À catégoriser", None))
             rows.append({"date": pd.Timestamp(r["date"]), "id_compte": r.get("id_compte"), "libelle": lib,
                          "montant": float(r["montant"]), "categorie": cat, "sous_categorie": sub})
         df = pd.DataFrame(rows)
         df["mois"] = df["date"].dt.strftime("%Y-%m")
         return df
 
-    @staticmethod
-    def _norm_label(lib: str) -> str:
-        import re
-        t = re.sub(r"[0-9/.:*#-]+", " ", lib.lower())
-        t = re.sub(r"\b(prlv|prelevement|sepa|cb|carte|vir|virement|du|le|la)\b", " ", t)
-        return " ".join(t.split())
+    owner: frozenset = frozenset()          # prénom et nom du titulaire, pour reconnaître ses propres virements
+    abos_ignores: frozenset = frozenset()
+    cible: dict = {}                        # classe -> part visée (0 à 1)
+    projets: list = []                      # projets créés dans l'app
+    noms: dict = {}                         # clé de libellé -> nom choisi
 
-    def subscriptions(self, df: pd.DataFrame) -> list[dict]:
-        """Prélèvements récurrents : même libellé, montant stable, environ un mois d'écart, au moins 3 fois."""
+    def _with_nature(self, df: pd.DataFrame) -> pd.DataFrame:
+        low = df["categorie"].str.lower()
+        return df.assign(nature=np.where(low.isin(self.INTERNAL), "interne", np.where(low.isin(self.SAVINGS), "epargne",
+                                np.where(df["montant"] >= 0, "revenu", "depense"))))
+
+    def recurring(self) -> list[dict]:
+        df = self._budget_frame()
+        if not len(df):
+            return []
+        df = self._with_nature(df)
+        df = df[~((df["nature"] == "interne") & (df["montant"] > 0))]   # virement à soi-même : montré une fois, au départ
+        out = recurrents.detect(df, self.today, self.abos_ignores)
+        return [{**r, "nom": self.noms.get(r["cle"], r["nom"])} for r in out]
+
+    def label_name(self, lib: str) -> str:
+        """Nom choisi par l'utilisateur, sinon nom lisible tiré du libellé."""
+        return self.noms.get(recurrents.key(lib)) or recurrents.nice(lib)
+
+    def subscriptions(self, df: pd.DataFrame | None = None) -> list[dict]:
+        """Résumé pour l'écran Budget."""
+        return [{"nom": r["nom"], "categorie": r["categorie"], "montant_mensuel": r["par_mois"],
+                 "prochain": r["prochain"].date().isoformat()} for r in self.recurring() if r["type"] == "abonnement"]
+
+    def subscription_calendar(self, mois: str | None = None) -> dict:
+        subs = self.recurring()
+        mois = mois or self.today.strftime("%Y-%m")
+        iso = lambda d: d.date().isoformat()  # noqa: E731
+        abos = [r for r in subs if r["type"] == "abonnement"]
+        ev = recurrents.month_events(subs, mois, self.today)
+        return {"mois": mois, "aujourdhui": iso(self.today),
+                "par_mois": _r(sum(r["par_mois"] for r in abos)), "par_an": _r(sum(r["par_an"] for r in abos)),
+                "reste_a_prelever": _r(sum(e["montant"] for e in ev if e["prevu"] and e["type"] == "abonnement")),
+                "evenements": [{**e, "date": iso(e["date"])} for e in ev],
+                "series": [{**{k: v for k, v in r.items() if k not in ("passes", "pas")}, "dernier": iso(r["dernier"]),
+                            "prochain": iso(r["prochain"]), "depuis": iso(r["depuis"])} for r in subs]}
+
+    def insights(self) -> dict:
+        """Prévision de fin de mois et points à retenir, à partir des comptes courants."""
+        df = self._budget_frame()
+        if not len(df):
+            return {"vide": True}
+        df = self._with_nature(df)
+        t, mois = self.today, self.today.strftime("%Y-%m")
+        end = t + pd.offsets.MonthEnd(0)
+        subs = self.recurring()
+        coming = [e for e in recurrents.month_events(subs, mois, t) if e["prevu"]]
+        nxt = [e for e in recurrents.month_events(subs, (t + pd.DateOffset(months=1)).strftime("%Y-%m"), t)
+               if e["prevu"] and (e["date"] - t).days <= 31]
+        cash = sum(float(a.value.iloc[-1]) for a in self.accounts.values() if a.type == "Compte courant")
+        out_ = sum(e["montant"] for e in coming if e["sens"] == "sortie")
+        in_ = sum(e["montant"] for e in coming if e["sens"] == "entree")
+        # dépenses courantes : médiane par jour des mois complets précédents, hors récurrents
+        keys = {r["cle"] for r in subs}
+        dep = df[(df["nature"] == "depense")]
+        free = dep[~dep["libelle"].map(recurrents.key).isin(keys)]
+        full = sorted(m for m in df["mois"].unique() if m < mois)[1:][-6:]
+        per_month = [-float(free.loc[free["mois"] == m, "montant"].sum()) for m in full]
+        daily = float(np.median(per_month)) / 30.4 if per_month else 0.0
+        left = (end - t).days
+        notes = []
+        cur, same_day = dep[dep["mois"] == mois], t.day
+        spent = -float(cur["montant"].sum())
+        prev = [-float(dep.loc[(dep["mois"] == m) & (dep["date"].dt.day <= same_day), "montant"].sum()) for m in full]
+        if prev and np.median(prev) > 20:
+            ref = float(np.median(prev)); diff = spent - ref
+            if abs(diff) > 0.1 * ref:
+                notes.append({"ton": "bas" if diff > 0 else "haut", "titre": f"{abs(diff) / ref * 100:.0f} % de dépenses {'en plus' if diff > 0 else 'en moins'}",
+                              "texte": "par rapport à d'habitude à la même date", "montant": _r(diff)})
+            for c, g in cur.groupby("categorie"):
+                if c == "À catégoriser":
+                    continue
+                v = -float(g["montant"].sum())
+                med = float(np.median([-float(dep.loc[(dep["mois"] == m) & (dep["categorie"] == c) & (dep["date"].dt.day <= same_day), "montant"].sum()) for m in full]))
+                if v - med > max(40, 0.5 * med):
+                    notes.append({"ton": "bas", "titre": f"{c} : plus que d'habitude", "texte": "écart à la même date des mois précédents", "montant": _r(v - med)})
+        for r in subs:
+            if r["hausse"]:
+                notes.append({"ton": "bas", "titre": f"{r['nom']} a augmenté", "texte": f"par {'mois' if r['frequence'] == 'mensuel' else 'an'}", "montant": r["hausse"]})
+        big = cur.nsmallest(1, "montant")
+        if len(big) and -float(big["montant"].iloc[0]) > 100:
+            notes.append({"ton": "neutre", "titre": "Plus grosse dépense du mois", "texte": self.label_name(big["libelle"].iloc[0]), "montant": _r(-float(big["montant"].iloc[0]))})
+        todo = cur[cur["categorie"] == "À catégoriser"]
+        if spent > 0 and -float(todo["montant"].sum()) > 0.3 * spent:
+            notes.append({"ton": "neutre", "titre": f"{len(todo)} dépenses à classer", "texte": "classe-les pour des conseils plus justes", "montant": _r(-float(todo["montant"].sum()))})
+        return {"vide": False, "solde": _r(cash), "sorties_prevues": _r(out_), "entrees_prevues": _r(in_),
+                "depenses_courantes": _r(daily * left), "jours_restants": int(left),
+                "solde_fin_mois": _r(cash - out_ + in_ - daily * left), "notes": notes[:6],
+                "a_venir": [{"nom": e["nom"], "date": e["date"].date().isoformat(), "montant": e["montant"], "sens": e["sens"],
+                             "categorie": e["categorie"], "type": e["type"]} for e in coming + nxt][:5]}
+
+    def monthly_performance(self) -> dict:
+        """Performance des placements mois par mois (TWR), par année."""
+        inv = [a for a in self.accounts.values() if a.kind == "operations"]
+        if not inv:
+            return {"annees": []}
+        _, idx = self.twr(inv, self.start)
+        V = self.total_series(inv)
+        idx = idx[V.reindex(idx.index) > 0.005]
+        if len(idx) < 2:
+            return {"annees": []}
+        last = idx.groupby(idx.index.strftime("%Y-%m")).last()
+        base, rows = float(idx.iloc[0]), {}
+        for m, v in last.items():
+            rows.setdefault(m[:4], {})[int(m[5:])] = _r((float(v) / base - 1) * 100)
+            base = float(v)
         out = []
-        dep = df[df["montant"] < 0]
-        if "nature" in dep:
-            dep = dep[dep["nature"] == "depense"]
-        dep = dep.copy()
-        if not len(dep):
-            return out
-        dep["cle"] = dep["libelle"].map(self._norm_label)
-        for key, g in dep.groupby("cle"):
-            if len(g) < 3 or not key:
-                continue
-            g = g.sort_values("date")
-            gaps = g["date"].diff().dt.days.dropna()
-            amounts = g["montant"].abs()
-            if not (25 <= gaps.median() <= 35) or amounts.std(ddof=0) > 0.15 * amounts.mean():
-                continue
-            last = g["date"].iloc[-1]
-            if (self.today - last).days > 45:
-                continue
-            out.append({"nom": g["libelle"].iloc[-1], "categorie": g["categorie"].iloc[-1],
-                        "montant_mensuel": _r(float(amounts.iloc[-3:].median())),
-                        "dernier": last.date().isoformat(),
-                        "prochain": (last + pd.Timedelta(days=int(round(gaps.median())))).date().isoformat(),
-                        "occurrences": int(len(g))})
-        return sorted(out, key=lambda x: -(x["montant_mensuel"] or 0))
+        for y, r in sorted(rows.items(), reverse=True):
+            tot = 1.0
+            for v in r.values():
+                tot *= 1 + v / 100
+            out.append({"annee": y, "mois": [r.get(i) for i in range(1, 13)], "total": _r((tot - 1) * 100)})
+        return {"annees": out}
 
     def budget(self, mois: str | None = None) -> dict:
         df = self._budget_frame()
@@ -1096,7 +1365,27 @@ class Engine:
             subs = [{"nom": k, "montant": _r(float(-x["montant"].sum()))} for k, x in g.groupby(g["sous_categorie"].fillna("Autre"))]
             cats.append({"nom": c, "valeur": _r(val), "part": _r(val / dep * 100, 1) if dep else None,
                          "transactions": int(len(g)), "sous_categories": sorted(subs, key=lambda x: -x["montant"])})
+        # mois précédent ; pour le mois en cours, comparé à la même date
+        prev = (pd.Timestamp(mois + "-01") - pd.DateOffset(months=1)).strftime("%Y-%m")
+        partial = mois == self.today.strftime("%Y-%m")
+        before = df[(df["mois"] == prev) & ((df["date"].dt.day <= self.today.day) | (not partial))]
+        precedent = None
+        if prev in months:
+            pr, pd_, pe = totals(before)
+            precedent = {"mois": prev, "meme_date": partial, "revenus": _r(pr), "depenses": _r(pd_), "epargne": _r(pe)}
+            old = -before[before["nature"] == "depense"].groupby("categorie")["montant"].sum()
+            for c in cats:
+                c["precedent"] = _r(float(old.get(c["nom"], 0.0)))
+            cats += [{"nom": k, "valeur": 0.0, "part": 0.0, "transactions": 0, "sous_categories": [], "precedent": _r(float(v))}
+                     for k, v in old.items() if v > 0.5 and k not in {c["nom"] for c in cats}]
         cats.sort(key=lambda x: -(x["valeur"] or 0))
+        # à classer : regroupé par marchand sur 12 mois, le plus gros d'abord
+        todo = df[(df["categorie"] == "À catégoriser") & (df["date"] > self.today - pd.DateOffset(months=12))]
+        groups = []
+        for _k, g in todo.groupby(todo["libelle"].map(recurrents.key)):
+            groups.append({"nom": self.label_name(g["libelle"].iloc[-1]), "libelle": g["libelle"].iloc[-1], "nb": int(len(g)),
+                           "montant": _r(float(g["montant"].sum())), "dernier": g["date"].max().date().isoformat(), "categorie": "À catégoriser"})
+        groups.sort(key=lambda x: -abs(x["montant"]))
         incomes = [{"nom": c, "valeur": _r(float(g["montant"].sum()))} for c, g in m[m["nature"] == "revenu"].groupby("categorie")]
         # flux : revenus -> budget -> dépenses, épargne, reste
         nodes = [{"name": i["nom"]} for i in incomes] + [{"name": "Budget du mois"}]
@@ -1115,66 +1404,130 @@ class Engine:
             trend.append({"mois": mo, "revenus": _r(r_), "depenses": _r(d_), "epargne": _r(e_)})
         tx = m.sort_values("date", ascending=False)
         subs = self.subscriptions(df)
-        return {"mois": mois, "mois_disponibles": months, "vide": False,
-                "revenus": _r(rev), "depenses": _r(dep), "epargne": _r(epa), "restant": _r(rev - dep),
+        return {"mois": mois, "mois_disponibles": months, "vide": False, "precedent": precedent,
+                "a_classer": groups[:30], "a_classer_total": len(groups),
+                "revenus": _r(rev), "depenses": _r(dep), "epargne": _r(epa), "restant": _r(rev - dep - epa),
                 "taux_epargne": _r(epa / rev * 100, 1) if rev > 0 else None,
                 "categories": cats, "revenus_detail": incomes,
                 "flux": {"nodes": nodes, "links": links} if links else None,
                 "tendance": trend,
                 "abonnements": subs, "abonnements_total": _r(sum(x["montant_mensuel"] or 0 for x in subs)),
                 "a_categoriser": int((m["categorie"] == "À catégoriser").sum()),
-                "transactions": [{"date": r["date"].date().isoformat(), "libelle": r["libelle"], "categorie": r["categorie"],
+                "transactions": [{"date": r["date"].date().isoformat(), "libelle": r["libelle"], "nom": self.label_name(r["libelle"]), "categorie": r["categorie"],
                                   "sous_categorie": r["sous_categorie"], "montant": _r(r["montant"]), "nature": r["nature"]}
                                  for r in tx.to_dict("records")]}
 
     # ------------------------------------------------------------------ simulation
-    def simulation(self, versement: float | None = None, rendement: float | None = None,
-                   volatilite: float | None = None, annees: int = 40, scenarios: int = 2000, seed: int = 42) -> dict:
-        """Indépendance financière par Monte-Carlo, en euros d'aujourd'hui.
+    def saving_habits(self, n: int = 12) -> dict:
+        """Moyennes par mois sur les 12 derniers mois complets : mis de côté, placé en Bourse, dépensé.
 
-        Capital de départ : patrimoine brut hors immobilier. Cible : dépenses annuelles / taux de retrait.
-        Rendements mensuels log-normaux, inflation déduite, versement constant en euros d'aujourd'hui.
-        """
-        start_cap = float(sum(float(a.value.iloc[-1]) for a in self.accounts.values()
-                              if not a.is_liability and a.type != "Immobilier"))
+        La moyenne, et pas la médiane : les gros achats ponctuels font partie de la vie, les ignorer rendrait la projection trop belle."""
+        accs = [a for a in self.accounts.values() if a.type != "Immobilier"]
+        inv = [a for a in accs if a.kind == "operations"]
+        net, rows = self.total_series(accs), []
+        first = self.today.to_period("M")
+        for k in range(1, n + 1):
+            m = first - k
+            s, e = m.start_time.normalize() - pd.Timedelta(days=1), m.end_time.normalize()
+            if s < self.start:
+                break
+            gain = sum(float(a.value[e]) - float(a.value[s]) - float(a.ext_flows[(a.ext_flows.index > s) & (a.ext_flows.index <= e)].sum()) for a in inv)
+            put = sum(float(a.ext_flows[(a.ext_flows.index > s) & (a.ext_flows.index <= e)].sum()) for a in inv)
+            rows.append((float(net[e]) - float(net[s]) - gain, put))
+        df = self._budget_frame()
+        dep = []
+        if len(df):
+            df = self._with_nature(df)
+            full = sorted(m for m in df["mois"].unique() if m < str(first))[1:][-n:]     # le premier mois est souvent incomplet
+            dep = [-float(df.loc[(df["mois"] == m) & (df["nature"] == "depense"), "montant"].sum()) for m in full]
+        avg = lambda v: float(np.mean(v)) if len(v) >= 3 else None  # noqa: E731
+        return {"mois": len(rows), "epargne": avg([r[0] for r in rows]), "place": avg([r[1] for r in rows]), "depenses": avg(dep)}
+
+    # comptes qui ne vivent pas au rythme de la Bourse : l'argent y dort (compte courant) ou suit à peu près les prix (livrets)
+    DORMANT = {"Compte courant"}
+
+    def projection(self, epargne: float | None = None, place: float | None = None, rendement: float | None = None,
+                   volatilite: float | None = None, annees: int = 30, scenarios: int = 2000, seed: int = 42) -> dict:
+        """Patrimoine futur (hors immobilier), en euros d'aujourd'hui.
+
+        Seul l'argent placé suit la Bourse (rendements mensuels log-normaux). Le compte courant perd l'inflation,
+        les livrets sont supposés suivre les prix. epargne : mis de côté par mois ; place : la part qui va en Bourse."""
+        accs = [a for a in self.accounts.values() if not a.is_liability and a.type != "Immobilier"]
+        val = lambda t: float(sum(float(a.value.iloc[-1]) for a in accs if t(a)))  # noqa: E731
+        sleep = val(lambda a: a.type in self.DORMANT)
+        safe = val(lambda a: a.category == "Livrets")
+        bourse = val(lambda a: a.type not in self.DORMANT and a.category != "Livrets")
+        start = sleep + safe + bourse
+        hab = self.saving_habits()
         obj = self.t.get("objectifs", pd.DataFrame())
         planned = float(pd.to_numeric(obj.get("versement_mensuel", pd.Series(dtype=float)), errors="coerce").fillna(0).sum()) if len(obj) else 0.0
-        if versement is None:
-            versement = planned if planned > 0 else (self.hyp_num("solde_mensuel_prevu", 0.0) or 0.0)
+        source = "choisi" if epargne is not None else "habitudes" if hab["epargne"] is not None else "classeur" if planned else "aucun"
+        if epargne is None:
+            epargne = max(0.0, hab["epargne"]) if hab["epargne"] is not None else planned
+        if place is None:
+            place = max(0.0, hab["place"]) if hab["place"] is not None else epargne
+        place = min(place, epargne)
         r = rendement if rendement is not None else self.hyp_num("rendement_actions", 0.05)
         vol = volatilite if volatilite is not None else self.hyp_num("volatilite_actions", 0.15)
-        infl = self.hyp_num("inflation", 0.02)
-        withdraw = self.hyp_num("taux_retrait", 0.04)
-        dep = self.hyp_num("depenses_mensuelles")
+        infl, withdraw = self.hyp_num("inflation", 0.02), self.hyp_num("taux_retrait", 0.04)
+        dep = self.hyp_num("depenses_mensuelles") or hab["depenses"]
         target = dep * 12 / withdraw if dep and withdraw else None
         rng = np.random.default_rng(seed)
-        mu = math.log(1 + r) / 12
-        s = vol / math.sqrt(12)
-        defl = (1 + infl) ** (-1 / 12)
-        W = np.full(scenarios, start_cap, dtype=float)
-        reached = np.zeros(scenarios, dtype=bool)
-        first_year = np.full(scenarios, np.nan)
-        serie, proba = [], []
+        mu, s, defl = math.log(1 + r) / 12, vol / math.sqrt(12), (1 + infl) ** (-1 / 12)
+        W, cash = np.full(scenarios, bourse, dtype=float), sleep
+        serie = [{"annee": 0, "p10": _r(start), "p50": _r(start), "p90": _r(start), "verse": _r(start)}]
+        reach = None
         for y in range(1, annees + 1):
             for _ in range(12):
-                g = np.exp(mu - 0.5 * s * s + s * rng.standard_normal(scenarios)) * defl
-                W = W * g + versement
-            if target:
-                hit = (W >= target) & ~reached
-                first_year[hit] = y
-                reached |= W >= target
-            p10, p50, p90 = np.percentile(W, [10, 50, 90])
-            serie.append({"annee": y, "p10": _r(p10), "p50": _r(p50), "p90": _r(p90)})
-            proba.append({"annee": y, "proba": _r(float(reached.mean() * 100), 1) if target else None})
-        serie.insert(0, {"annee": 0, "p10": _r(start_cap), "p50": _r(start_cap), "p90": _r(start_cap)})
-        med = float(np.nanmedian(first_year)) if target and np.isfinite(first_year).sum() > scenarios / 2 else None
-        return {"capital_depart": _r(start_cap), "versement": _r(versement), "rendement": _r(r * 100, 2),
-                "volatilite": _r(vol * 100, 2), "inflation": _r(infl * 100, 2), "taux_retrait": _r(withdraw * 100, 2),
-                "depenses_mensuelles": _r(dep), "cible": _r(target), "scenarios": scenarios, "annees": annees,
-                "annee_mediane": int(med) if med is not None else None,
-                "date_mediane": str(self.today.year + int(med)) if med is not None else None,
-                "proba": proba, "serie": serie,
-                "proba_10_20_30": {str(k): next((p["proba"] for p in proba if p["annee"] == k), None) for k in (10, 20, 30)}}
+                W = W * np.exp(mu - 0.5 * s * s + s * rng.standard_normal(scenarios)) * defl + place
+                cash = cash * defl + epargne - place
+            p10, p50, p90 = np.percentile(W, [10, 50, 90]) + cash + safe
+            serie.append({"annee": y, "p10": _r(p10), "p50": _r(p50), "p90": _r(p90), "verse": _r(start + epargne * 12 * y)})
+            if target and reach is None and p50 >= target:
+                reach = self.today.year + y
+        return {"depart": _r(start), "en_bourse": _r(bourse), "compte_courant": _r(sleep), "livrets": _r(safe),
+                "epargne": _r(epargne), "place": _r(place), "source": source, "mois_observes": hab["mois"],
+                "habitudes": {k: _r(hab[k]) for k in ("epargne", "place", "depenses")},
+                "rendement": _r(r * 100, 2), "volatilite": _r(vol * 100, 2), "inflation": _r(infl * 100, 2), "taux_retrait": _r(withdraw * 100, 2),
+                "depenses_mensuelles": _r(dep), "cible": _r(target), "annee_cible": reach, "scenarios": scenarios, "annees": annees, "serie": serie}
+
+    # ------------------------------------------------------------------ bilan du mois
+    def monthly_report(self, mois: str | None = None) -> dict:
+        """Un mois raconté simplement : patrimoine, argent mis de côté, Bourse, budget."""
+        cur, first = self.today.to_period("M"), (self.start + pd.Timedelta(days=1)).to_period("M")
+        if not self.has_data or first > cur:
+            return {"vide": True}
+        months = [str(first + k) for k in range((cur - first).n + 1)]
+        mois = mois if mois in months else months[-2] if len(months) > 1 else months[-1]     # par défaut : dernier mois complet
+        m = pd.Period(mois, "M")
+        s, e = max(m.start_time.normalize() - pd.Timedelta(days=1), self.start), min(m.end_time.normalize(), self.today)
+        accs = list(self.accounts.values())
+        inv = [a for a in accs if a.kind == "operations"]
+        tot = self.total_series(accs)
+        v = self.variation(accs, s, e)
+        gain = sum(self.period_gain(a, s, e)[0] for a in inv)
+        credit = sum(float(a.value[e]) - float(a.value[s]) for a in accs if a.is_liability)
+        saved = (v["variation"] or 0) - gain - credit
+        twr = self.twr(inv, s, e)[0] if inv else None
+        tk, bench, _ = self.benchmark(s, e)
+        b = self.budget(mois) if len(self._budget_frame()) else {"vide": True}
+        out = {"vide": False, "mois": mois, "mois_disponibles": months, "du": (s + pd.Timedelta(days=1)).date().isoformat(), "au": e.date().isoformat(),
+               "en_cours": m == cur, "debut": v["debut"], "fin": v["fin"], "variation": v["variation"],
+               "mis_de_cote": _r(saved), "bourse": _r(gain) if inv else None, "credit": _r(credit) if any(a.is_liability for a in accs) else None,
+               "perf": _r(twr * 100) if twr is not None else None, "indice": tk, "indice_perf": _r(bench * 100) if bench is not None else None,
+               "serie": self.downsample(tot[tot.index <= e], s), "budget": None}
+        if not b.get("vide") and b["mois"] == mois:
+            df = self._with_nature(self._budget_frame())
+            df = df[(df["mois"] == mois) & (df["nature"] == "depense")].nsmallest(5, "montant")
+            ecarts = [{"nom": c["nom"], "ecart": _r(c["valeur"] - c["precedent"]), "valeur": c["valeur"]} for c in b["categories"]
+                      if c.get("precedent") is not None and abs(c["valeur"] - c["precedent"]) >= 10]
+            ecarts.sort(key=lambda x: -abs(x["ecart"]))
+            flow = b["revenus"] - b["depenses"]
+            out["budget"] = {"recu": b["revenus"], "depense": b["depenses"], "reste": _r(flow), "precedent": b["precedent"],
+                             "ecarts": ecarts[:4], "autres_mouvements": _r(saved - flow),
+                             "plus_gros": [{"date": r["date"].date().isoformat(), "nom": self.label_name(r["libelle"]), "montant": _r(-r["montant"])} for r in df.to_dict("records")],
+                             "hausses": [{"nom": r["nom"], "hausse": r["hausse"]} for r in self.recurring() if r["hausse"] and r["dernier"].strftime("%Y-%m") == mois]}
+        return out
 
     # ------------------------------------------------------------------ dividendes
     def dividends(self) -> dict:
@@ -1261,6 +1614,9 @@ class Engine:
         for r in recs:
             par_annee[r["date"].year] = par_annee.get(r["date"].year, 0.0) + r["montant"]
         return {
+            "reinvestis": [name(i, "") for i, q in qty.items() if q > 1e-9 and (compositions.of(i) or {}).get("capitalisant")
+                           and not any(r["isin"] == i for r in recs)],
+            "titres_detenus": sum(1 for q in qty.values() if q > 1e-9),
             "recu_12m": _r(sum(r["montant"] for r in recs if r["date"] > y1)),
             "recu_total": _r(sum(r["montant"] for r in recs)),
             "a_venir_12m": _r(a_venir),
@@ -1288,10 +1644,12 @@ class Engine:
             v = float(a.value.get(self.today, 0.0))
             if abs(v) < 0.005:
                 continue
-            gain = v - float(a.ext_flows.sum()) if a.kind == "operations" else None
+            gain = v - float(a.ext_flows.sum()) + a.gain_before if a.kind == "operations" else None
             opened = a.info.get("date_ouverture")
-            if (opened is None or (isinstance(opened, float) and pd.isna(opened))) and a.ops:
-                opened = a.ops[0]["date"]
+            if opened is None or (isinstance(opened, float) and pd.isna(opened)):
+                taken = a.info.get("reprise_au")      # compte plus ancien que son historique : date inconnue
+                known = taken is None or (isinstance(taken, float) and pd.isna(taken))
+                opened = a.ops[0]["date"] if a.ops and known else None
             age = (self.today - pd.Timestamp(opened)).days / 365.25 if opened else None
             typ, rate, regime, note = a.type, None, "Non estimé", None
             if typ in ("Livret A", "LDDS", "LEP", "Livret Jeune", "Compte courant"):
@@ -1306,9 +1664,9 @@ class Engine:
                 else:
                     rate, regime = self.PFU, "Flat tax 31,4 % (moins de 5 ans)"
                     if age is not None:
-                        note = f"5 ans le {(pd.Timestamp(opened) + pd.DateOffset(years=5)).date().isoformat()}"
+                        note = f"5 ans le {(pd.Timestamp(opened) + pd.DateOffset(years=5)).strftime('%d/%m/%Y')}"
                     else:
-                        note = "Date d'ouverture à saisir dans Comptes"
+                        note = "Date d'ouverture inconnue"
             elif typ == "Assurance-vie":
                 if age is not None and age >= 8:
                     rate, regime = None, "17,2 % + 7,5 % au-delà de 4 600 € (plus de 8 ans)"
@@ -1359,10 +1717,13 @@ class Engine:
         planned = float(pd.to_numeric(obj.get("versement_mensuel", pd.Series(dtype=float)), errors="coerce").fillna(0).sum()) if len(obj) else 0.0
         if versement is None:
             versement = planned if planned > 0 else (self.hyp_num("solde_mensuel_prevu", 0.0) or 0.0)
+        if self.cible:                            # choix fait dans l'app
+            targets = {k: float(v) for k, v in self.cible.items() if v and float(v) > 0}
         cur = {r["nom"]: float(r["valeur"]) for r in self.allocation()["classes"] if r["valeur"] and r["valeur"] > 0}
         total = sum(cur.values())
         if not targets:
-            return {"cible_definie": False, "versement": _r(versement), "total": _r(total), "lignes": []}
+            return {"cible_definie": False, "versement": _r(versement), "total": _r(total),
+                    "lignes": [{"classe": k, "part": _r(v / total * 100, 1), "cible": None} for k, v in sorted(cur.items(), key=lambda x: -x[1])]}
         s_t = sum(targets.values())
         note = None
         if abs(s_t - 1) > 0.005:

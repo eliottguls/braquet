@@ -9,6 +9,9 @@ avec un sous-dossier par id_compte, par exemple Relevés/COURANT/2026-11.csv ou 
 - Les autres sont lus comme des mouvements du compte (onglet Mouvements, écran Budget).
 - Les exports qui se recouvrent ne créent pas de doublon : une ligne identique (date, libellé, montant)
   compte autant de fois que dans le fichier qui la contient le plus, Excel compris.
+- Un sous-dossier avec un compte.json (créé par l'écran Ma banque) ajoute son compte sans passer par le classeur ;
+  si le classeur contient déjà cet id_compte, c'est lui qui compte.
+- positions-AAAA-MM-JJ.csv : photo d'un portefeuille, voir positions.py.
 - Un fichier illisible donne un avertissement, jamais une erreur : le classeur reste la source de vérité.
 """
 from __future__ import annotations
@@ -16,6 +19,7 @@ from __future__ import annotations
 import csv
 import datetime as dt
 import io
+import json
 import re
 from collections import Counter
 from pathlib import Path
@@ -238,13 +242,29 @@ def _fp_sol(r) -> tuple:
     return (pd.Timestamp(r["date"]).date(),)
 
 
-def scan(folder: Path) -> list[dict]:
+def subfolders(folders) -> list[Path]:
+    """Sous-dossiers de comptes d'un ou plusieurs dossiers Relevés (les dossiers en « . » sont mis de côté)."""
+    dirs = [folders] if isinstance(folders, (str, Path)) else list(folders)
+    uniq = list(dict.fromkeys(Path(d).resolve() for d in dirs))
+    return [p for d in uniq if d.is_dir() for p in sorted(d.iterdir()) if p.is_dir() and not p.name.startswith(".")]
+
+
+def slug(txt: str) -> str:
+    return re.sub(r"[^A-Z0-9]+", "_", norm(txt).upper()).strip("_")[:40] or "COMPTE"
+
+
+def write_account(folder: Path, info: dict) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "compte.json").write_text(json.dumps(info, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def scan(folder) -> list[dict]:
     """Fichiers présents, par sous-dossier, avec ce qu'ils contiennent."""
     out = []
-    if not folder.is_dir():
-        return out
-    for sub in sorted(p for p in folder.iterdir() if p.is_dir()):
-        for f in sorted(sub.glob("*.csv")) + sorted(sub.glob("*.CSV")):
+    for sub in subfolders(folder):
+        for f in sorted({p for p in sub.iterdir() if p.suffix.lower() == ".csv"}):
+            if f.name.startswith("positions-"):
+                continue
             res = parse_csv(f.read_bytes())
             dates = [x["date"] for x in res["lignes"]]
             out.append({"compte": sub.name, "fichier": f.name, "genre": res["genre"], "lignes": len(res["lignes"]),
@@ -253,8 +273,103 @@ def scan(folder: Path) -> list[dict]:
     return out
 
 
-def merge_into(tables: dict[str, pd.DataFrame], folder: Path, rep) -> dict:
-    """Ajoute aux tables les lignes des relevés absentes du classeur. Renvoie un résumé."""
+def _append(tables: dict, key: str, rows: list[dict]) -> None:
+    if not rows:
+        return
+    df = tables[key]
+    extra = pd.DataFrame(rows)
+    start = int(df["_ligne"].max()) + 1 if len(df) and "_ligne" in df else 2
+    extra["_ligne"] = range(start, start + len(extra))
+    for col in df.columns:
+        if col not in extra:
+            extra[col] = None
+    extra = extra.astype(object).where(extra.notna(), None)
+    tables[key] = pd.concat([df, extra], ignore_index=True) if len(df) else extra
+
+
+def _merge_accounts(tables: dict, folder, rep) -> None:
+    known = set(tables["comptes"]["id_compte"].dropna()) if len(tables["comptes"]) else set()
+    rows = []
+    for sub in subfolders(folder):
+        f = sub / "compte.json"
+        if sub.name in known or not f.is_file():
+            continue
+        try:
+            info = json.loads(f.read_text(encoding="utf-8"))
+            rows.append({"id_compte": sub.name, "nom": info["nom"], "type": info["type"],
+                         "etablissement": info.get("etablissement"),
+                         "gains_anterieurs": info.get("gains_anterieurs"), "frais_anterieurs": info.get("frais_anterieurs"),
+                         "solde_constant": info.get("solde_constant"),
+                         **{k: dt.date.fromisoformat(info[k]) if info.get(k) else None for k in ("date_ouverture", "reprise_au")}})
+            known.add(sub.name)
+        except (ValueError, KeyError):
+            rep.warn("Relevés", None, sub.name, "compte.json illisible : compte ignoré.")
+    _append(tables, "comptes", rows)
+    if rows:
+        rep.counts["Comptes ajoutés depuis Ma banque"] = len(rows)
+
+
+def _enrich_from_positions(tables: dict, snaps: list) -> None:
+    """Le compte a un historique : ses opérations font foi, les photos ne donnent que tickers et cours."""
+    from . import positions
+    _, quotes, sup = positions.to_operations(snaps)
+    df = tables["supports"].astype(object)
+    known = set(df["isin"].dropna()) if len(df) else set()
+    for i in df.index:
+        s = sup.get(df.at[i, "isin"])
+        if s and s["ticker"] and (pd.isna(df.at[i, "ticker"]) or not df.at[i, "ticker"]):
+            df.at[i, "ticker"], df.at[i, "cours_auto"] = s["ticker"], "oui"
+    tables["supports"] = df
+    _append(tables, "valeurs_manuelles", [q for q in quotes if q["isin"] in known])
+
+
+def _merge_positions(tables: dict, folder, rep) -> None:
+    from . import positions
+    ids = set(tables["comptes"]["id_compte"].dropna()) if len(tables["comptes"]) else set()
+    snaps: dict[str, list] = {}
+    for sub in subfolders(folder):
+        if sub.name in ids and (s := positions.load(sub)):
+            snaps.setdefault(sub.name, []).extend(s)
+    for acc, ss in snaps.items():
+        ops = tables["operations"]
+        if len(ops) and (ops["id_compte"] == acc).any():
+            _enrich_from_positions(tables, sorted(ss, key=lambda x: x[0]))
+            continue
+        new, quotes, sup = positions.to_operations(sorted(ss, key=lambda x: x[0]))
+        known = set(tables["supports"]["isin"].dropna()) if len(tables["supports"]) else set()
+        _append(tables, "supports", [{**s, "devise": "EUR", "classe": positions.classe(s["nom"]),
+                                      "cours_auto": "oui" if s["ticker"] else "non"}
+                                     for i, s in sup.items() if i not in known])
+        _append(tables, "operations", [{**o, "id_compte": acc, "devise": "EUR"} for o in new])
+        _append(tables, "valeurs_manuelles", quotes)
+
+
+def _complete_supports(tables: dict, folder) -> None:
+    """supports.json (à la racine du dossier) : ticker, frais, zone… des titres, sans écraser le classeur."""
+    dirs = [folder] if isinstance(folder, (str, Path)) else list(folder)
+    df = tables["supports"].astype(object)
+    for f in (Path(d) / "supports.json" for d in dirs):
+        try:
+            extra = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for i in df.index:
+            for k, v in (extra.get(df.at[i, "isin"]) or {}).items():
+                if k in df.columns and (pd.isna(df.at[i, k]) or not df.at[i, k]):
+                    df.at[i, k] = v
+    tables["supports"] = df
+
+
+def merge_into(tables: dict[str, pd.DataFrame], folder, rep) -> dict:
+    """Ajoute aux tables les comptes et les lignes des relevés absents du classeur. Renvoie un résumé."""
+    _merge_accounts(tables, folder, rep)
+    res = _merge_files(tables, folder, rep)
+    _merge_positions(tables, folder, rep)
+    _complete_supports(tables, folder)
+    return res
+
+
+def _merge_files(tables: dict[str, pd.DataFrame], folder, rep) -> dict:
     files = scan(folder)
     if not files:
         return {"fichiers": 0, "mouvements": 0, "operations": 0}
@@ -312,20 +427,9 @@ def merge_into(tables: dict[str, pd.DataFrame], folder: Path, rep) -> dict:
                     new_rows.append({"date": r["date"], "id_compte": acc, "libelle": r["libelle"], "montant": r["montant"],
                                      "categorie": None, "categorie_banque": r.get("categorie_banque")})
         if new_rows:
-            extra = pd.DataFrame(new_rows)
-            start = int(df["_ligne"].max()) + 1 if len(df) and "_ligne" in df else 2
-            extra["_ligne"] = range(start, start + len(extra))
-            for col in df.columns:
-                if col not in extra:
-                    extra[col] = None
-            tables[key] = pd.concat([df, extra[[c for c in df.columns] + [c for c in extra.columns if c not in df.columns]]],
-                                    ignore_index=True)
+            _append(tables, key, new_rows)
             added[key] += len(new_rows)
-    if new_supports:
-        extra = pd.DataFrame(new_supports)
-        for col in sup.columns:
-            if col not in extra:
-                extra[col] = None
-        tables["supports"] = pd.concat([sup, extra[sup.columns]], ignore_index=True)
+    from .positions import classe
+    _append(tables, "supports", [{**x, "classe": classe(x["nom"]), "devise": "EUR"} for x in new_supports])
     rep.counts["Relevés (lignes ajoutées)"] = added["mouvements"] + added["operations"] + added["soldes"]
     return {"fichiers": len(files), **added}

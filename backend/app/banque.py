@@ -122,10 +122,61 @@ def tx_row(t: dict) -> dict | None:
     party = ((t.get("creditor") if x < 0 else t.get("debtor")) or {}).get("name")
     label = rem or party or t.get("note") or "(sans libellé)"
     label = re.sub(r"\s+", " ", label)[:140]
-    tid = t.get("transaction_id") or t.get("entry_reference")
+    tid = t.get("entry_reference")   # transaction_id peut changer d'un appel à l'autre
     if not tid:
         tid = "h" + hashlib.sha1(f"{d}|{label}|{x:.2f}".encode()).hexdigest()[:16]
     return {"id": str(tid), "date": d[:10], "libelle": label, "montant": round(x, 2)}
+
+
+def number_twins(rows: list[dict]) -> list[dict]:
+    """Deux opérations identiques le même jour restent deux opérations."""
+    seen: dict[str, int] = {}
+    for r in rows:
+        n = seen[r["id"]] = seen.get(r["id"], 0) + 1
+        if n > 1 and r["id"].startswith("h"):
+            r["id"] += f"-{n}"
+    return rows
+
+
+ACCOUNT_KINDS = {"CACC": "Compte courant", "TRAN": "Compte courant", "SVGS": "Livret"}
+
+
+def ensure_accounts(cfg: dict, releves_dir: Path, taken: set[str]) -> int:
+    """Crée le compte Braquet de chaque compte bancaire qui n'en a pas (sauf « Ne pas importer »)."""
+    from .releves import slug, write_account
+    used = set(taken) | {c.get("id_compte") for s in cfg.get("sessions", []) for c in s.get("comptes", [])}
+    n = 0
+    for sess in cfg.get("sessions", []):
+        for acc in sess.get("comptes", []):
+            if sess.get("statut") != "active" or acc.get("id_compte") or acc.get("ignore"):
+                continue
+            typ = ACCOUNT_KINDS.get(acc.get("type"), "Compte courant")
+            base = slug(f"{typ} {sess['banque']}")
+            cid, i = base, 2
+            while cid in used:
+                cid, i = f"{base}_{i}", i + 1
+            used.add(cid)
+            end = (acc.get("iban") or "")[-4:]
+            write_account(releves_dir / cid, {"nom": f"{typ} {sess['banque']}" + (f" ({end})" if i > 2 and end else ""),
+                                              "type": typ, "etablissement": sess["banque"]})
+            acc["id_compte"] = cid
+            n += 1
+    return n
+
+
+def move_files(releves_dir: Path, uid: str, old: str | None, new: str | None) -> None:
+    """Change un compte bancaire de dossier ; « Ne pas importer » met ses fichiers de côté dans .ignores."""
+    short = uid.replace("-", "")[:8]
+    aside = releves_dir / ".ignores"
+    src = releves_dir / old if old else aside
+    dst = releves_dir / new if new else aside
+    if src == dst or not src.is_dir():
+        return
+    for f in src.glob(f"banque-{short}*.csv"):
+        dst.mkdir(parents=True, exist_ok=True)
+        f.replace(dst / f.name)
+    if old and not any(src.glob("*.csv")):     # plus rien dedans : le compte créé par l'app disparaît
+        (src / "compte.json").unlink(missing_ok=True)
 
 
 def pick_balance(balances: list[dict]) -> tuple[str, float] | None:
@@ -229,13 +280,20 @@ def sync(client: Client, cfg: dict, releves_dir: Path, today: dt.date | None = N
                     params["strategy"] = "longest"
                 rows = []
                 while True:
-                    data = client.request("GET", f"/accounts/{uid}/transactions", params=params)
+                    try:
+                        data = client.request("GET", f"/accounts/{uid}/transactions", params=params)
+                    except BanqueError:
+                        if params.get("strategy") != "longest" or rows:
+                            raise
+                        params = {}      # historique long refusé par la banque : période standard
+                        continue
                     rows += [r for r in (tx_row(t) for t in data.get("transactions", [])) if r]
                     ck = data.get("continuation_key")
                     if not ck:
                         break
                     params = {**params, "continuation_key": ck}
                 short = uid.replace("-", "")[:8]
+                number_twins(rows)
                 total["mouvements"] += merge_csv(releves_dir / target / f"banque-{short}.csv", rows, "id",
                                                  ["date", "libelle", "montant", "id"])
                 bal = pick_balance(client.request("GET", f"/accounts/{uid}/balances").get("balances", []))

@@ -52,12 +52,11 @@ periods = ["7J", "1M", "YTD", "1A", "TOUT"]
 urls = ["/api/status", "/api/goals", "/api/imports", "/api/credits", "/api/fees", "/api/diversification"]
 urls += [f"/api/summary?view={v}&period={p}" for v in ("net", "brut", "financier") for p in periods]
 urls += [f"/api/{e}?period={p}" for e in ("accounts", "positions", "analysis") for p in periods]
-urls += ["/api/budget", "/api/simulation", "/api/dividends", "/api/taxes", "/api/rebalance"]
+urls += ["/api/budget", "/api/conseils", "/api/performance-mensuelle", "/api/abonnements", "/api/projection", "/api/dividends", "/api/taxes", "/api/rebalance"]
 mois = sorted({d.strftime("%Y-%m") for d in tables["mouvements"]["date"] if d})
 urls += [f"/api/budget?mois={m}" for m in mois]
-# curseurs de la démo : mêmes paliers que SLIDERS dans frontend/src/lib.js
-urls += [f"/api/simulation?versement={v}&rendement={r}&volatilite={s}"
-         for v in range(0, 3001, 100) for r in range(2, 10) for s in range(5, 26, 5)]
+urls += [f"/api/bilan-mensuel?mois={m}" for m in mois] + ["/api/bilan-mensuel"]
+urls += [f"/api/placements?period={p}" for p in periods]
 urls += [f"/api/rebalance?versement={v}" for v in range(0, 3001, 100)]
 isins = [i for i in tables["supports"]["isin"] if i]
 urls += [f"/api/securities/{i}?period={p}" for i in isins for p in periods]

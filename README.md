@@ -1,8 +1,8 @@
 # Braquet
 
-App locale de suivi de patrimoine, alimentée par un classeur Excel. Le braquet, c'est le rapport qui fait aller plus loin à effort égal : ici, l'épargne qui travaille.
+Le braquet, c'est le rapport qui fait aller plus loin à effort égal : ici, l'épargne qui travaille.
 
-App locale de suivi de patrimoine, inspirée de Finary : synthèse, comptes, positions consolidées, objectifs par poche, performance comparée à un indice. Elle se nourrit d'un classeur Excel et tourne sur ton PC, sans compte en ligne. Seuls les tickers partent sur Internet, pour récupérer les cours (Yahoo Finance).
+App locale de suivi de patrimoine, inspirée de Finary : synthèse, comptes, positions consolidées, objectifs par poche, performance comparée à un indice. Elle se nourrit de tes banques (Enable Banking, lecture seule), de relevés CSV ou d'un classeur Excel facultatif, et tourne sur ton PC, sans compte en ligne. Seuls les tickers partent sur Internet, pour récupérer les cours (Yahoo Finance).
 
 **Démo en ligne** (données fictives) : https://eliottguls.github.io/braquet/
 
@@ -68,6 +68,14 @@ La synchro écrit `Relevés/<id_compte>/banque-….csv` (opérations comptabilis
 
 Un import est refusé tant qu'il reste une erreur, et les données précédentes sont conservées. Réimporter le même fichier ne crée pas de doublon : chaque import remplace toutes les données.
 
+### Budget prévu et réel
+
+`data/budget.json` contient tes postes, leur montant mensuel prévu, tes lieux de vie et tes mots-clés de classement. L'écran Budget compare le prévu, le mois affiché et la moyenne mensuelle réelle de chaque lieu ; la date de déménagement s'y règle, et « Classer » range un mouvement et tous ceux qui lui ressemblent.
+
+### Sans classeur
+
+L'Excel est facultatif : l'écran Ma banque crée un compte pour chaque compte bancaire trouvé, un PEA à partir du tableau des positions collé, et un livret à partir de son solde.
+
 ## Ce que l'app calcule
 
 - **Valeur quotidienne** de chaque compte : liquidités + quantités × cours, ou dernier solde saisi.
@@ -79,11 +87,16 @@ Un import est refusé tant qu'il reste une erreur, et les données précédentes
 - **Crédits** : capital restant dû et échéancier.
 - **Frais et diversification** : coût des frais sur 30 ans par support et par enveloppe, répartition par zone, secteur et taille.
 - **Budget** : chaque mouvement est classé par la première règle dont le mot-clé apparaît dans le libellé (une catégorie saisie à la main l'emporte). Revenus, dépenses, épargne, reste du mois, flux, tendance sur 12 mois et abonnements détectés (même libellé, montant stable, environ tous les mois).
-- **Indépendance financière** : 2 000 scénarios de marché (Monte-Carlo) en euros d'aujourd'hui. Le capital visé vaut tes dépenses annuelles divisées par `taux_retrait` (4 % par défaut) ; l'app donne l'année médiane et la probabilité d'y arriver dans 10, 20 et 30 ans.
+- **Abonnements** : calendrier du mois, prochains prélèvements, hausses de prix. Les virements entre tes propres comptes ne sont jamais des dépenses.
+- **Contenu des ETF** : pays, secteurs et entreprises d'après les fiches officielles des indices, datées (`compositions.py`), et une note de diversification dont le calcul est affiché.
+- **Même argent dans l'indice** : ce que vaudraient tes versements, aux mêmes dates, dans un ETF Monde.
+- **Projection** : ton patrimoine dans 5 à 30 ans, 2 000 scénarios, en euros d'aujourd'hui. Seul l'argent placé suit la Bourse. Par défaut, elle reprend ta moyenne des 12 derniers mois.
+- **Projets** : créés dans l'app, avec le montant à mettre de côté chaque mois.
+- **Bilan du mois** : ce qui a changé, d'où ça vient, et ton budget.
 - **Dividendes** : reçus par mois et par titre, et ceux attendus sur 12 mois (même montant par action que l'an dernier, multiplié par ce que tu détiens aujourd'hui).
 - **Rééquilibrage** : écart entre ta répartition et l'onglet Allocation_cible, et où placer le prochain versement sans rien vendre.
 - **Fiscalité latente** : impôt estimé si tu vendais tout aujourd'hui, compte par compte (taux 2026 : flat tax 31,4 %, prélèvements sociaux 18,6 %, 17,2 % pour l'assurance-vie).
-- **Bilan PDF** : une page à imprimer ou à enregistrer en PDF depuis la Synthèse.
+- **Bilan complet** : une page à imprimer ou à enregistrer en PDF.
 - **Mode discret** : le bouton œil masque tous les montants en euros, les pourcentages restent visibles.
 
 Si tu ne saisis que tes achats, l'app compte automatiquement les versements qui les ont financés. L'abondement est compté comme un gain, pas comme un versement personnel.

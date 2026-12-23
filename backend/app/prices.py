@@ -10,12 +10,34 @@ from . import db
 
 def _history(ticker: str, start: dt.date) -> pd.Series:
     import yfinance as yf  # import tardif : l'app fonctionne sans réseau
-    h = yf.Ticker(ticker).history(start=start.isoformat(), auto_adjust=False, actions=False)
+    t = yf.Ticker(ticker)
+    h = t.history(start=start.isoformat(), auto_adjust=False, actions=False)
     if h is None or not len(h) or "Close" not in h:
         return pd.Series(dtype=float)
     s = h["Close"].dropna()
     s.index = pd.to_datetime(s.index).tz_localize(None).normalize()
-    return s[~s.index.duplicated(keep="last")]
+    return _fill_recent(t, s[~s.index.duplicated(keep="last")])
+
+
+def _fill_recent(t, daily: pd.Series) -> pd.Series:
+    """Yahoo laisse parfois vides les derniers jours des ETF : complète avec les cours horaires, puis le dernier cours connu."""
+    today = pd.Timestamp(dt.date.today())
+    if len(daily) and daily.index[-1] >= today:
+        return daily
+    try:
+        h = t.history(period="1mo", interval="1h", auto_adjust=False, actions=False)["Close"].dropna()
+        h.index = pd.to_datetime(h.index).tz_localize(None).normalize()
+        recent = h.groupby(level=0).last()
+        meta = getattr(t, "history_metadata", None) or {}
+        px, ts = meta.get("regularMarketPrice"), meta.get("regularMarketTime")
+        if px and ts:
+            day = pd.Timestamp(ts, unit="s", tz="UTC") if isinstance(ts, (int, float)) else pd.Timestamp(ts)
+            if day.tzinfo:
+                day = day.tz_convert(meta.get("exchangeTimezoneName") or "Europe/Paris").tz_localize(None)
+            recent.loc[day.normalize()] = float(px)
+        return pd.concat([daily, recent[~recent.index.isin(daily.index)]]).sort_index()
+    except Exception:  # cours horaires indisponibles : on garde les cours quotidiens
+        return daily
 
 
 def refresh(tables: dict[str, pd.DataFrame], indice: str | None) -> dict:
