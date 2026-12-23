@@ -8,8 +8,8 @@ export const BASE = import.meta.env.BASE_URL || '/'
 // Curseurs : dans la démo en ligne, il n'y a pas de serveur pour recalculer ;
 // les résultats sont calculés à l'avance pour ces paliers (même grille que tools/export_demo.py).
 export const SLIDERS = DEMO
-  ? { versement: [0, 3000, 100], rendement: [2, 9, 1], volatilite: [5, 25, 5], reequilibrage: [0, 3000, 100] }
-  : { versement: [0, 4000, 50], rendement: [0, 10, 0.5], volatilite: [0, 30, 1], reequilibrage: [0, 5000, 50] }
+  ? { epargne: [0, 3000, 100], place: [0, 3000, 100], rendement: [2, 9, 1], reequilibrage: [0, 3000, 100] }
+  : { epargne: [0, 4000, 25], place: [0, 4000, 25], rendement: [0, 10, 0.5], reequilibrage: [0, 5000, 50] }
 
 function demoFile(path) {
   const [p, q = ''] = path.split('?')
@@ -59,10 +59,10 @@ export const AppCtx = createContext(null)
 export const useApp = () => useContext(AppCtx)
 
 export const PERIODS = [
-  { id: '7J', label: '7J', long: 'sur 7 jours' },
-  { id: '1M', label: '1M', long: 'sur 1 mois' },
-  { id: 'YTD', label: 'YTD', long: 'depuis le 1er janvier' },
-  { id: '1A', label: '1A', long: 'sur 1 an' },
+  { id: '7J', label: '7 j', long: 'sur 7 jours' },
+  { id: '1M', label: '1 mois', long: 'sur 1 mois' },
+  { id: 'YTD', label: 'Année', long: 'depuis le 1er janvier' },
+  { id: '1A', label: '1 an', long: 'sur 1 an' },
   { id: 'TOUT', label: 'Tout', long: 'depuis le début' },
 ]
 export const periodLong = (id) => PERIODS.find((p) => p.id === id)?.long || ''
@@ -108,8 +108,8 @@ export const ACCENT = '#d9ae3f'
 
 const POCHE_COLORS = { 'Sécurité': SERIES[2], Voiture: SERIES[1], Maison: SERIES[0], Retraite: SERIES[6], Plaisir: SERIES[4] }
 const CAT_COLORS = {
-  'Comptes bancaires': SERIES[2], Livrets: SERIES[1], "Comptes d'investissement": SERIES[0], 'Assurance-vie': SERIES[3],
-  'Épargne retraite et salariale': SERIES[6], Crypto: SERIES[4], Immobilier: SERIES[5], 'Crédits': '#dc3c3d', Autres: '#6f6f6f',
+  'Comptes bancaires': '#5b9dd9', Livrets: '#4fae8f', "Comptes d'investissement": '#d9ae3f', 'Assurance-vie': '#c77fb0',
+  'Épargne retraite et salariale': '#8f86d8', Crypto: SERIES[4], Immobilier: '#7fb069', 'Crédits': '#e0806f', Autres: '#6f6f6f',
 }
 const BUDGET_COLORS = {
   Logement: SERIES[0], Alimentation: SERIES[1], Transport: SERIES[2], Loisirs: SERIES[4], Sport: SERIES[5],
@@ -118,13 +118,14 @@ const BUDGET_COLORS = {
 // Catégorie inconnue : couleur tirée du nom, donc stable quel que soit son rang
 const hashColor = (name) => SERIES[[...String(name)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % SERIES.length]
 export const colorOf = (kind, name) => {
+  if (kind === 'poche' && String(name).startsWith('projet-')) return hashColor(name)
   if (kind === 'budget') return BUDGET_COLORS[name] || hashColor(name)
   return ({ classe: CLASS_COLORS, poche: POCHE_COLORS, categorie: CAT_COLORS }[kind]?.[name]) || '#6f6f6f'
 }
 
 export const STATUS = {
-  Atteint: { color: '#0aac23', icon: '✓' },
-  'Dans les temps': { color: '#0aac23', icon: '↗' },
+  Atteint: { color: '#5bc27a', icon: '✓' },
+  'Dans les temps': { color: '#5bc27a', icon: '↗' },
   'En cours': { color: '#338ced', icon: '•' },
   'En retard': { color: '#fbb315', icon: '!' },
   'Sans cible': { color: '#9aa6a8', icon: '–' },

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { useApi, useApp, fmtEur, fmtNum, fmtPct, fmtDate, periodLong } from '../lib.js'
+import { useApi, useApp, fmtEur, fmtSigned, fmtNum, fmtPct, fmtDate, periodLong } from '../lib.js'
 import { PeriodChips, Delta, ErrorBox } from '../components/ui.jsx'
 import { EvolutionChart, Donut } from '../components/charts.jsx'
 
@@ -16,7 +16,7 @@ export default function Compte() {
   return (
     <>
       <div className="topbar">
-        <div><Link to="/patrimoine" className="muted small">← Patrimoine</Link><h1>{a?.nom || id}</h1>
+        <div><Link to="/patrimoine" className="back">← Patrimoine</Link><h1>{a?.nom || id}</h1>
           {a && <div className="muted small">{[a.type, a.etablissement, a.poche && `poche ${a.poche}`].filter(Boolean).join(' · ')}</div>}</div>
         <PeriodChips />
       </div>
@@ -32,11 +32,11 @@ export default function Compte() {
               <div className="hero num">{fmtEur(a.passif ? -a.valeur : a.valeur, 2)}</div>
               <div className="row">
                 {a.plus_value != null
-                  ? <><Delta value={a.plus_value} pct={a.plus_value_pct} dec={2} /><span className="muted small">plus-value {periodLong(period)}, versements exclus</span></>
-                  : <><Delta value={a.variation} dec={2} /><span className="muted small">variation {periodLong(period)}</span></>}
+                  ? <><Delta value={a.plus_value} pct={a.plus_value_pct} dec={2} /><span className="muted small">{period === 'TOUT' && a.serie?.length ? `depuis le ${fmtDate(a.serie[0].d)}` : periodLong(period)}, hors versements</span></>
+                  : <><Delta value={a.variation} dec={2} /><span className="muted small">{period === 'TOUT' && a.serie?.length ? `depuis le ${fmtDate(a.serie[0].d)}` : periodLong(period)}</span></>}
               </div>
               <div style={{ marginTop: 16 }}><EvolutionChart data={a.serie} color={a.passif ? '#dc3c3d' : undefined} /></div>
-              {a.source === 'soldes' && <p className="muted small">Valeur tirée des soldes saisis dans l'onglet Soldes, entre deux relevés la valeur reste au dernier solde.</p>}
+              {a.source === 'soldes' && <p className="muted small">{a.historique === 'operations' ? "Solde d'aujourd'hui donné par ta banque ; les jours passés sont recalculés à partir de tes opérations." : a.historique === 'constant' ? "Pas d'historique : le solde d'aujourd'hui est repris pour le passé." : 'Entre deux soldes connus, la valeur reste au dernier.'}</p>}
             </section>
           )}
           {tab === 'positions' && <PositionsTable a={a} />}
@@ -98,20 +98,30 @@ function Historique({ ops }) {
 
 function Analyse({ a, period }) {
   const x = a.analyse
+  const since = period === 'TOUT' && a.serie?.length ? `depuis le ${fmtDate(a.serie[0].d)}` : periodLong(period)
+  const gain = x.versements_nets != null ? a.valeur - x.versements_nets : null
+  const total = x.repartition.reduce((t, r) => t + (r.valeur || 0), 0)
   const k = [
-    ['Performance (TWR)', fmtPct(x.twr), `${periodLong(period)}, versements exclus`],
-    ['Rendement annuel (TRI)', fmtPct(x.tri), 'tient compte des dates de versement'],
-    [x.indice || 'Indice', fmtPct(x.indice_perf), periodLong(period)],
-    ['Plus-values réalisées', fmtEur(x.plus_values_realisees, 2), 'depuis le début'],
-    ['Dividendes nets', fmtEur(x.dividendes, 2), 'depuis le début'],
-    ['Frais payés', fmtEur(x.frais, 2), 'courtage et frais saisis'],
+    ['Tes placements ont évolué de', fmtPct(x.twr), `${since}, quel que soit le moment de tes versements (TWR)`],
+    ['Soit, par an, sur ton argent', fmtPct(x.tri), 'selon tes dates de versement (TRI)'],
+    [x.indice === 'CW8.PA' ? 'Un ETF Monde aurait fait' : `${x.indice || 'Indice'} a fait`, fmtPct(x.indice_perf), `${since}, pour comparer`],
+    ['Dividendes reçus', fmtEur(x.dividendes, 2), 'depuis le début'],
+    ['Frais payés', fmtEur(x.frais, 2), 'courtage et frais connus'],
   ]
   if (x.abondement) k.push(['Abondement reçu', fmtEur(x.abondement, 2), 'compté comme un gain'])
   if (x.versements_deduits > 0.5) k.push(['Versements déduits', fmtEur(x.versements_deduits, 2), 'achats sans versement saisi'])
   return (
     <div className="stack">
-      <section className="card"><div className="kpis">{k.map(([l, v, s]) => <div key={l} className="kpi"><div className="muted small">{l}</div><div className="v num">{v}</div><div className="muted small">{s}</div></div>)}</div></section>
-      <section className="card"><h2>Répartition du compte</h2><Donut rows={x.repartition.map((r) => ({ ...r, part: null }))} kind="classe" size={130} /></section>
+      {gain != null && <section className="card">
+        <h2>Est-ce que je gagne de l'argent ?</h2>
+        <div className="kpis">
+          <div className="kpi"><div className="muted small">Tu as versé</div><div className="v num">{fmtEur(x.versements_nets, 2)}</div><div className="muted small">depuis l'ouverture</div></div>
+          <div className="kpi"><div className="muted small">Ça vaut aujourd'hui</div><div className="v num">{fmtEur(a.valeur, 2)}</div><div className="muted small">titres et espèces</div></div>
+          <div className="kpi"><div className="muted small">{gain >= 0 ? 'Tu as gagné' : 'Tu as perdu'}</div><div className="v num" style={{ color: gain >= 0 ? 'var(--up)' : 'var(--down)' }}>{fmtSigned(gain, 2)}</div><div className="muted small">dont {fmtEur(x.plus_values_realisees, 2)} déjà encaissés par des ventes</div></div>
+        </div>
+      </section>}
+      <section className="card"><h2>Est-ce que mes placements ont monté ?</h2><div className="kpis">{k.map(([l, v, s]) => <div key={l} className="kpi"><div className="muted small">{l}</div><div className="v num">{v}</div><div className="muted small">{s}</div></div>)}</div></section>
+      <section className="card"><h2>Répartition du compte</h2><Donut rows={x.repartition.map((r) => ({ ...r, part: total ? Math.round((r.valeur / total) * 1000) / 10 : 0 }))} kind="classe" size={130} /></section>
     </div>
   )
 }

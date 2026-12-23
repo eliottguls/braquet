@@ -1,84 +1,99 @@
 import { Link } from 'react-router-dom'
-import { useApi, useApp, fmtEur, fmtPct, periodLong, colorOf, tone } from '../lib.js'
-import { PeriodChips, Delta, Empty, ErrorBox, Ticks, IconDot } from '../components/ui.jsx'
-import { EvolutionChart, Donut, Sparkline } from '../components/charts.jsx'
+import { useApi, useApp, fmtEur, fmtSigned, fmtPct, fmtDate, periodLong, colorOf, tone } from '../lib.js'
+import { PeriodChips, Empty, ErrorBox, Ticks, Skeleton } from '../components/ui.jsx'
+import { EvolutionChart, Sparkline } from '../components/charts.jsx'
 
 const VIEWS = { net: 'Patrimoine net', brut: 'Patrimoine brut', financier: 'Patrimoine financier' }
+const NOMS = { "Comptes d'investissement": 'Investissements', 'Épargne retraite et salariale': 'Retraite et épargne salariale', 'Comptes bancaires': 'Comptes courants' }
 
 export default function Synthese() {
   const { period, view, setView, status } = useApp()
-  const { data, error, loading } = useApi(`/api/summary?view=${view}&period=${period}`)
-  if (status && !status.donnees) return <><Top view={view} setView={setView} /><Empty /></>
+  const { data: d, error, loading } = useApi(`/api/summary?view=${view}&period=${period}`)
+  const { data: c } = useApi('/api/conseils')
+  if (status && !status.donnees) return <><div className="topbar"><h1>Synthèse</h1></div><Empty /></>
+  if (!d) return error ? <ErrorBox error={error} /> : <Skeleton hero />
+  const v = d.variation.variation
+  const depuis = period === 'TOUT' ? `depuis le ${fmtDate(d.debut)}` : periodLong(period)
+  const o = d.origine
+  const parts = [
+    [o.epargne >= 0 ? 'Argent mis de côté' : 'Dépensé sur tes comptes', o.epargne],
+    o.bourse != null && [o.bourse >= 0 ? 'Gagné en Bourse' : 'Perdu en Bourse', o.bourse],
+    o.credit != null && [o.credit >= 0 ? 'Crédit remboursé' : 'Crédit ajouté', o.credit],
+  ].filter(Boolean)
+  const cats = [...d.categories].sort((a, b) => a.passif - b.passif || b.valeur - a.valeur)
+  const avoirs = cats.filter((x) => !x.passif && x.valeur > 0)
+  const total = avoirs.reduce((t, x) => t + x.valeur, 0)
   return (
-    <>
-      <Top view={view} setView={setView} />
-      <ErrorBox error={error} />
-      {data && (
-        <div className={'stack' + (loading ? ' loading' : '')}>
-          {data.alertes?.length > 0 && <div className="alert">{data.alertes.join(' ')}</div>}
-          <section className="hero-block" aria-label={VIEWS[view]}>
-            <div className="hero-label">{VIEWS[view]}</div>
-            <div className="hero num">{fmtEur(data.total)}</div>
-            <div className="row">
-              {data.variation.plus_value != null
-                ? <><Delta value={data.variation.plus_value} pct={data.variation.plus_value_pct} /><span className="muted small">plus-value {periodLong(period)}, versements exclus</span></>
-                : <><Delta value={data.variation.variation} pct={data.variation.variation_pct} /><span className="muted small">variation {periodLong(period)}, versements inclus</span></>}
-            </div>
-            <div style={{ marginTop: 16 }}><EvolutionChart data={data.serie} /></div>
-          </section>
+    <div className={'home' + (loading ? ' loading' : '')}>
+      <section className="home-main" aria-label={VIEWS[view]}>
+        <select className="view-select" value={view} onChange={(e) => setView(e.target.value)} aria-label="Vue du patrimoine">
+          {Object.entries(VIEWS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+        </select>
+        <h1 className="big num">{fmtEur(d.total)}</h1>
+        <div className="change"><strong className={'num ' + tone(v)}>{fmtSigned(v)}</strong> {depuis}</div>
+        <dl className="origin">{parts.map(([l, x]) => <div key={l}><dt>{l}</dt><dd className="num">{fmtSigned(x)}</dd></div>)}</dl>
+        <div className="bleed"><EvolutionChart data={d.serie} height={280} inside label={VIEWS[view]} /></div>
+        <PeriodChips />
+        {d.historique_estime?.length > 0 && <p className="muted small">Pas d'historique pour {d.historique_estime.join(', ')} : son solde d'aujourd'hui est repris pour le passé.</p>}
+        {d.alertes?.length > 0 && <div className="alert" style={{ marginTop: 12 }}>{d.alertes.join(' ')}</div>}
+      </section>
 
-          <div className="grid3">
-            <section className="card">
-              <div className="card-title"><h2>Répartition</h2><Link to="/analyse" className="muted small">Détail</Link></div>
-              <Donut rows={data.repartition.classes.slice(0, 6)} kind="classe" size={130} vertical />
-            </section>
-            <section className="card">
-              <div className="card-title"><h2>Objectifs</h2><Link to="/objectifs" className="muted small">Tous</Link></div>
-              {data.objectifs.length === 0 && <div className="muted small">Aucun objectif dans l'Excel.</div>}
-              {data.objectifs.map((g) => (
-                <div key={g.poche} style={{ marginBottom: 8 }}>
-                  <div className="spread small"><span>{g.nom}</span><span className="muted num">{g.progression != null ? `${Math.round(g.progression)} %` : '—'}</span></div>
-                  <Ticks pct={g.progression} n={36} />
-                </div>
-              ))}
-            </section>
-            <section className="card">
-              <div className="card-title"><h2>Performance</h2><span className="muted small">{periodLong(period)}</span></div>
-              <div className="kpis">
-                <div className="kpi"><div className="muted small">Mes placements</div><div className={'v num ' + tone(data.performance.twr)} style={{ color: tone(data.performance.twr) === 'down' ? 'var(--down)' : tone(data.performance.twr) === 'up' ? 'var(--up)' : undefined }}>{fmtPct(data.performance.twr)}</div></div>
-                <div className="kpi"><div className="muted small">{data.performance.indice || 'Indice'}</div><div className="v num">{fmtPct(data.performance.indice_perf)}</div></div>
-              </div>
-              <p className="muted small" style={{ marginBottom: 0 }}>Rendement pondéré dans le temps des comptes investis, comparé à l'indice de référence.</p>
-            </section>
-          </div>
-
-          <section>
-            <div className="group-head"><h3>Par catégorie</h3><span className="muted small">variation {periodLong(period)}</span></div>
-            {data.categories.map((c) => (
-              <Link key={c.categorie} to="/patrimoine" className="list-row">
-                <IconDot label={c.categorie} color={colorOf('categorie', c.categorie)} />
-                <div><div style={{ fontWeight: 600 }}>{c.categorie}</div><div className="muted small">{c.comptes} compte{c.comptes > 1 ? 's' : ''}</div></div>
-                <div className="spark"><Sparkline data={c.serie} /></div>
-                <div className="right"><div className="num" style={{ fontWeight: 650 }}>{fmtEur(c.valeur)}</div><div className="small"><Delta value={c.variation} /></div></div>
-              </Link>
-            ))}
-          </section>
+      <section className="home-money">
+        <div className="card-title"><h2>Où est ton argent</h2><Link to="/patrimoine" className="link">Tous les comptes</Link></div>
+        <div className="split" role="img" aria-label={avoirs.map((x) => `${NOMS[x.categorie] || x.categorie} ${Math.round(x.valeur / total * 100)} %`).join(', ')}>
+          {avoirs.map((x) => <i key={x.categorie} style={{ flexGrow: x.valeur, background: colorOf('categorie', x.categorie) }} />)}
         </div>
-      )}
-    </>
+        {cats.map((x) => (
+          <Link key={x.categorie} to="/patrimoine" className="money-row">
+            <i style={{ background: colorOf('categorie', x.categorie) }} />
+            <span className="grow"><b>{NOMS[x.categorie] || x.categorie}</b><small>{x.comptes} compte{x.comptes > 1 ? 's' : ''}{!x.passif && x.valeur > 0 ? `, ${Math.round(x.valeur / total * 100)} % de tes avoirs` : ''}</small></span>
+            <span className="spark"><Sparkline data={x.serie} plain /></span>
+            <span className="amount num"><b>{fmtEur(x.valeur)}</b><small>{fmtSigned(x.variation)}</small></span>
+          </Link>))}
+      </section>
+
+      <aside className="home-side">
+        <Retenir c={c} d={d} period={period} depuis={depuis} />
+        {c && !c.vide && <Link to="/budget" className="card tap">
+          <h2>Fin de mois estimée</h2>
+          <div className="mid num">{fmtEur(c.solde_fin_mois)}</div>
+          <small>sur tes comptes courants, d'après tes habitudes</small>
+        </Link>}
+        {c?.a_venir?.length > 0 && <section className="card">
+          <h2>Prochains paiements</h2>
+          {c.a_venir.slice(0, 4).map((e) => (
+            <div key={e.nom + e.date} className="pay">
+              <span className="date"><b>{Number(e.date.slice(8))}</b><small>{fmtDate(e.date, { month: 'short' })}</small></span>
+              <span className="grow"><b>{e.nom}</b><small>{e.type === 'virement' ? 'Vers tes comptes' : e.type === 'revenu' ? 'Revenu régulier' : e.categorie}</small></span>
+              <b className={'num ' + (e.sens === 'entree' ? 'up' : '')}>{e.sens === 'entree' ? '+' : ''}{fmtEur(e.montant, e.montant < 100 ? 2 : 0)}</b>
+            </div>))}
+          <Link to="/abonnements" className="link">Voir le calendrier</Link>
+        </section>}
+        {d.objectifs.length > 0 && <Link to="/objectifs" className="card tap">
+          <h2>Tes projets</h2>
+          {d.objectifs.map((g) => (
+            <div key={g.poche} style={{ marginBottom: 10 }}>
+              <div className="spread"><span>{g.nom}</span><span className="muted num">{g.progression != null ? `${Math.round(g.progression)} %` : 'Sans cible'}</span></div>
+              <Ticks pct={g.progression} n={36} />
+            </div>))}
+        </Link>}
+      </aside>
+    </div>
   )
 }
 
-function Top({ view, setView }) {
+function Retenir({ c, d, depuis }) {
+  const p = d.performance
+  const notes = [...(c?.notes || [])].slice(0, 3).map((n) => ({ ...n, fin: `${n.ton === 'bas' ? '+' : ''}${fmtEur(n.montant, Math.abs(n.montant) < 20 ? 2 : 0)}` }))
+  if (p.twr != null && p.indice_perf != null) notes.push({ ton: p.twr >= p.indice_perf ? 'haut' : 'neutre', titre: `Tes placements : ${fmtPct(p.twr)}`, texte: `${p.indice === 'CW8.PA' ? 'Un ETF Monde' : p.indice} : ${fmtPct(p.indice_perf)}, ${depuis}` })
+  if (!notes.length) return null
+  const S = { bas: '!', haut: '✓', neutre: 'i' }
   return (
-    <div className="topbar">
-      <select className="select" value={view} onChange={(e) => setView(e.target.value)} aria-label="Vue du patrimoine">
-        {Object.entries(VIEWS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-      </select>
-      <div className="row top-actions">
-        <PeriodChips />
-        <Link to="/bilan" className="btn">Bilan PDF</Link>
-      </div>
-    </div>
+    <section className="card">
+      <h2>À retenir</h2>
+      {notes.map((n, i) => (
+        <div key={i} className="note"><em className={n.ton} aria-hidden="true">{S[n.ton]}</em>
+          <span className="grow"><b>{n.titre}</b><small>{n.texte}</small></span>{n.fin && <span className="num">{n.fin}</span>}</div>))}
+    </section>
   )
 }
