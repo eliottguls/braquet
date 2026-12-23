@@ -1,0 +1,110 @@
+import datetime as dt
+
+import pandas as pd
+import pytest
+
+from app.engine import Engine, credit_crd, xirr
+from app.importer import SPECS
+
+
+def tables(**kw):
+    t = {k: pd.DataFrame(columns=[c[0] for c in s["cols"]] + ["_ligne"]) for k, s in SPECS.items()}
+    for k, rows in kw.items():
+        df = pd.DataFrame(rows)
+        df["_ligne"] = range(2, len(df) + 2)
+        for c in t[k].columns:
+            if c not in df:
+                df[c] = None
+        t[k] = df[t[k].columns]
+    return t
+
+
+D = dt.date
+COMPTES = [
+    {"id_compte": "PEA", "nom": "PEA", "type": "PEA", "poche": "Maison"},
+    {"id_compte": "LA", "nom": "Livret A", "type": "Livret A", "poche": "Sécurité"},
+    {"id_compte": "PRET", "nom": "Prêt", "type": "Crédit"},
+]
+SUPPORTS = [{"isin": "X1", "ticker": "X1.PA", "nom": "ETF", "classe": "action", "cours_auto": "oui"}]
+
+
+def test_pru_realized_and_implicit_deposit():
+    t = tables(comptes=COMPTES[:1], supports=SUPPORTS, operations=[
+        {"date": D(2026, 1, 2), "id_compte": "PEA", "type": "achat", "isin": "X1", "quantite": 10, "prix_unitaire": 100, "montant": 1000, "frais": 2},
+        {"date": D(2026, 2, 2), "id_compte": "PEA", "type": "achat", "isin": "X1", "quantite": 10, "prix_unitaire": 120, "montant": 1200, "frais": 2},
+        {"date": D(2026, 3, 2), "id_compte": "PEA", "type": "vente", "isin": "X1", "quantite": 5, "prix_unitaire": 130, "montant": 650, "frais": 1},
+    ])
+    e = Engine(t, today=D(2026, 3, 31))
+    a = e.accounts["PEA"]
+    pos = a.positions["X1"]
+    assert pos["qty"] == pytest.approx(15)
+    pru = 2204 / 20
+    assert pos["cost"] == pytest.approx(2204 - pru * 5)
+    assert a.realized == pytest.approx(649 - pru * 5)
+    # aucun dépôt saisi : les achats sont financés par des versements implicites
+    assert a.implicit_deposits == pytest.approx(2204)
+    # valeur = liquidités (649) + 15 × dernier prix connu (130)
+    assert a.value.iloc[-1] == pytest.approx(649 + 15 * 130)
+
+
+def test_prices_cache_overrides_transaction_price():
+    t = tables(comptes=COMPTES[:1], supports=SUPPORTS, operations=[
+        {"date": D(2026, 1, 2), "id_compte": "PEA", "type": "dépôt", "montant": 1000},
+        {"date": D(2026, 1, 2), "id_compte": "PEA", "type": "achat", "isin": "X1", "quantite": 10, "prix_unitaire": 100, "montant": 1000},
+    ])
+    prices = pd.DataFrame({"ticker": ["X1.PA"] * 2, "date": pd.to_datetime(["2026-01-02", "2026-01-20"]),
+                           "close_eur": [100.0, 110.0]})
+    e = Engine(t, prices, today=D(2026, 1, 31))
+    assert e.accounts["PEA"].value.iloc[-1] == pytest.approx(1100)
+    twr, _ = e.twr([e.accounts["PEA"]], e.period_start("TOUT"))
+    assert twr == pytest.approx(0.10, abs=1e-9)
+    v = e.variation([e.accounts["PEA"]], e.period_start("TOUT"))
+    assert v["plus_value"] == pytest.approx(100)
+
+
+def test_twr_ignores_deposits():
+    t = tables(comptes=COMPTES[:1], supports=SUPPORTS, operations=[
+        {"date": D(2026, 1, 1), "id_compte": "PEA", "type": "dépôt", "montant": 1000},
+        {"date": D(2026, 1, 1), "id_compte": "PEA", "type": "achat", "isin": "X1", "quantite": 10, "prix_unitaire": 100, "montant": 1000},
+        {"date": D(2026, 2, 1), "id_compte": "PEA", "type": "dépôt", "montant": 5000},
+    ])
+    prices = pd.DataFrame({"ticker": ["X1.PA"] * 2, "date": pd.to_datetime(["2026-01-01", "2026-01-15"]),
+                           "close_eur": [100.0, 120.0]})
+    e = Engine(t, prices, today=D(2026, 2, 28))
+    twr, _ = e.twr([e.accounts["PEA"]], e.period_start("TOUT"))
+    assert twr == pytest.approx(0.20, abs=1e-9)
+
+
+def test_soldes_and_net_view_with_credit():
+    t = tables(comptes=COMPTES, soldes=[
+        {"date": D(2026, 1, 31), "id_compte": "LA", "solde": 1000},
+        {"date": D(2026, 2, 28), "id_compte": "LA", "solde": 1500},
+    ], credits=[{"id_compte": "PRET", "montant": 1200, "taux": 0.0, "duree_mois": 12, "date_debut": D(2026, 1, 1)}])
+    e = Engine(t, today=D(2026, 3, 15))
+    assert e.total_series(e.accounts_for_view("brut")).iloc[-1] == pytest.approx(1500)
+    # 2 mensualités échues au 15/03 -> CRD = 1000
+    assert e.accounts["PRET"].value.iloc[-1] == pytest.approx(-1000)
+    assert e.total_series(e.accounts_for_view("net")).iloc[-1] == pytest.approx(500)
+
+
+def test_credit_crd_annuity():
+    crd = credit_crd(10000, 0.06, 12, D(2026, 1, 1), pd.Timestamp("2027-01-01"))
+    assert crd == pytest.approx(0, abs=1e-6)
+
+
+def test_xirr_simple():
+    r = xirr([(pd.Timestamp("2025-01-01"), -1000), (pd.Timestamp("2026-01-01"), 1100)])
+    assert r == pytest.approx(0.10, abs=1e-3)
+
+
+def test_goal_status_and_needed_payment():
+    t = tables(comptes=COMPTES[1:2], soldes=[{"date": D(2026, 1, 1), "id_compte": "LA", "solde": 1000}],
+               objectifs=[{"poche": "Sécurité", "nom": "Précaution", "montant_cible": 4000,
+                           "date_cible": D(2027, 1, 1), "versement_mensuel": 250, "rendement_vise": 0.0}],
+               hypotheses=[{"cle": "depenses_mensuelles", "valeur": 2000}, {"cle": "mois_securite", "valeur": 3}])
+    e = Engine(t, today=D(2026, 1, 1))
+    g = e.goals()["objectifs"][0]
+    assert g["actuel"] == 1000 and g["mois_restants"] == 12
+    assert g["versement_necessaire"] == pytest.approx(250)
+    assert g["statut"] == "Dans les temps"
+    assert g["mois_couverts"] == 0.5
