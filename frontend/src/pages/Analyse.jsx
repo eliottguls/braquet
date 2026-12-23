@@ -85,7 +85,7 @@ function Fees() {
         <table className="data">
           <thead><tr><th>Support</th><th className="hide-sm">Compte</th><th className="r hide-sm">Valeur</th><th className="r">Frais</th><th className="r">Par an</th><th className="r hide-sm">Sur {f.annees} ans</th><th>Niveau</th></tr></thead>
           <tbody>{f.lignes.map((l, i) => {
-            const [c, ic] = LEVELS[l.niveau] || ['#9c9c9c', '•']
+            const [c, ic] = LEVELS[l.niveau] || ['#9aa6a8', '•']
             return (
               <tr key={i}>
                 <td><div style={{ fontWeight: 600 }}>{l.support}</div><div className="muted small">{l.economie_possible ? `${fmtEur(l.economie_possible)} économisables sur ${f.annees} ans` : l.isin || 'Frais du contrat'}</div></td>

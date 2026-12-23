@@ -16,7 +16,7 @@ export default function Synthese() {
       {data && (
         <div className={'stack' + (loading ? ' loading' : '')}>
           {data.alertes?.length > 0 && <div className="alert">{data.alertes.join(' ')}</div>}
-          <section className="card">
+          <section className="hero-block" aria-label={VIEWS[view]}>
             <div className="hero-label">{VIEWS[view]}</div>
             <div className="hero num">{fmtEur(data.total)}</div>
             <div className="row">
