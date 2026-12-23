@@ -6,9 +6,11 @@ import json
 import math
 import mimetypes
 import re
+import secrets
 import threading
 from pathlib import Path
 
+import pandas as pd
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -17,7 +19,8 @@ from pydantic import BaseModel
 
 from . import db, prices
 from .engine import Engine, PERIODS
-from . import acces, banque, releves
+from . import acces, banque, budget_prevu, releves
+from . import positions as portefeuille
 from .importer import read_workbook
 
 ROOT = db.ROOT
@@ -53,15 +56,43 @@ app = FastAPI(title="Braquet", docs_url="/api/docs", openapi_url="/api/openapi.j
 app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
                    allow_methods=["*"], allow_headers=["*"])
 
+@app.middleware("http")
+async def no_store(request, call_next):
+    """Les données financières ne sont jamais gardées en cache ; les fichiers versionnés de l'interface, si."""
+    r = await call_next(request)
+    r.headers["Cache-Control"] = "public, max-age=31536000, immutable" if request.url.path.startswith("/assets/") else \
+        "no-store" if request.url.path.startswith("/api/") else "no-cache"
+    return r
+
+
 _cache: dict = {"key": None, "engine": None}
 _lock = threading.Lock()
 
 
+def _budget_file() -> Path:
+    return db.DATA_DIR / "budget.json"
+
+
 def engine() -> Engine:
-    key = db.data_version()
+    f = _budget_file()
+    key = (db.data_version(), f.stat().st_mtime_ns if f.exists() else 0)
     with _lock:
         if _cache["key"] != key or _cache["engine"] is None:
-            _cache["engine"] = Engine(db.load_tables(), db.load_prices())
+            tables = db.load_tables()
+            extra = budget_prevu.rule_rows(budget_prevu.load(f))
+            if extra:      # les règles choisies dans l'app passent avant celles du classeur
+                tables["regles"] = pd.DataFrame(extra + tables["regles"].to_dict("records"))
+            e = Engine(tables, db.load_prices())
+            conf = db.read_settings()
+            names = [set(re.findall(r"[a-zà-ÿ]{3,}", (c.get("nom") or "").lower())) for x in (conf.get("banque") or {}).get("sessions", [])
+                     for c in x.get("comptes", [])]
+            # seulement si toutes les banques donnent le même titulaire (compte joint ou nom générique : on ne devine pas)
+            e.owner = frozenset(names[0]) if names and len(names[0]) >= 2 and all(n == names[0] for n in names) else frozenset()
+            e.noms = conf.get("noms", {})
+            e.cible = conf.get("cible", {})
+            e.projets = conf.get("projets", [])
+            e.abos_ignores = frozenset(conf.get("abonnements_ignores", []))
+            _cache["engine"] = e
             _cache["key"] = key
         return _cache["engine"]
 
@@ -79,14 +110,38 @@ def releves_dir() -> Path:
     return Path(p).parent / "Relevés" if p else db.DATA_DIR / "releves"
 
 
-def _do_import(content: bytes, filename: str, auto_prices: bool = True) -> dict:
-    tables, report, sha = read_workbook(content, filename, releves_dir())
+def app_dir() -> Path:
+    """Fichiers créés par l'app (banques, positions) : toujours dans data/, même si le classeur change de place."""
+    return db.DATA_DIR / "releves"
+
+
+def _saved_workbook() -> Path:
+    return db.DATA_DIR / "dernier_import.xlsx"
+
+
+def _reimport(auto_prices: bool = False) -> dict:
+    """Relit le dernier classeur connu, ou travaille sans classeur."""
+    p = db.read_settings().get("excel_path")
+    src = Path(p) if p and Path(p).exists() else _saved_workbook()
+    if src.exists():
+        return _do_import(src.read_bytes(), src.name, auto_prices)
+    last = db.last_ok_import()
+    if (p or last and last["fichier"] != SANS_CLASSEUR) and engine().has_data:
+        raise HTTPException(400, "Fichiers enregistrés, mais ton classeur est introuvable : réimporte-le une fois depuis l'écran Import.")
+    return _do_import(None, SANS_CLASSEUR, auto_prices)
+
+
+SANS_CLASSEUR = "Ma banque (sans classeur)"
+
+
+def _do_import(content: bytes | None, filename: str, auto_prices: bool = True) -> dict:
+    tables, report, sha = read_workbook(content, filename, [releves_dir(), app_dir()])
     rep = report.as_dict()
     import_id = db.save_import(tables, filename, sha, rep)
     rep["import_id"] = import_id
     if rep["ok"] and auto_prices:
         try:
-            ind = Engine(tables).hyp_str("indice_reference")
+            ind = Engine(tables).hyp_str("indice_reference", "CW8.PA")
             rep["cours"] = prices.refresh(tables, ind)
         except Exception as exc:  # pas de réseau : l'import reste valide
             rep["cours"] = {"ok": [], "erreurs": [{"ticker": "*", "message": str(exc)[:200]}]}
@@ -105,7 +160,10 @@ def status():
 @app.post("/api/import")
 async def import_file(file: UploadFile = File(...)):
     content = await file.read()
-    return _do_import(content, file.filename or "import.xlsx")
+    res = _do_import(content, file.filename or "import.xlsx")
+    if res["ok"]:
+        _saved_workbook().write_bytes(content)
+    return res
 
 
 class PathBody(BaseModel):
@@ -134,7 +192,7 @@ def import_reload():
 @app.get("/api/releves")
 def releves_list():
     folder = releves_dir()
-    files = [{k: v for k, v in f.items() if k != "_res"} for f in releves.scan(folder)]
+    files = [{k: v for k, v in f.items() if k != "_res"} for f in releves.scan([folder, app_dir()])]
     return {"dossier": str(folder), "existe": folder.is_dir(), "fichiers": files,
             "comptes": sorted(engine().accounts)}
 
@@ -158,11 +216,7 @@ async def releves_add(compte: str = Form(...), file: UploadFile = File(...)):
     target.mkdir(parents=True, exist_ok=True)
     (target / safe).write_bytes(content)
     out = {"fichier": safe, "genre": res["genre"], "lignes": len(res["lignes"]), "avertissements": res["avertissements"][:5]}
-    p = db.read_settings().get("excel_path")
-    if p and Path(p).exists():
-        out["import"] = _do_import(Path(p).read_bytes(), Path(p).name, auto_prices=False)
-    else:
-        out["message"] = "Relevé enregistré : réimporte ton classeur pour l'ajouter."
+    out["import"] = _reimport()
     return out
 
 
@@ -283,25 +337,85 @@ def bank_map(body: BankMap):
     for sess in cfg.get("sessions", []):
         for acc in sess.get("comptes", []):
             if acc["uid"] == body.uid:
-                acc["id_compte"] = body.id_compte or None
+                new = body.id_compte or None
+                banque.move_files(app_dir(), body.uid, acc.get("id_compte"), new)
+                acc["id_compte"], acc["ignore"] = new, new is None
     _bank_save(cfg)
+    _reimport()
     return bank_status()
 
 
 def _bank_sync() -> dict:
     cfg = _bank_cfg()
-    res = _bank_call(lambda: banque.sync(_bank_client(cfg), cfg, releves_dir()))
+    client = _bank_client(cfg)
+    res = {"crees": banque.ensure_accounts(cfg, app_dir(), set(engine().accounts))}
+    _bank_save(cfg)
+    res |= _bank_call(lambda: banque.sync(client, cfg, app_dir()))
     cfg["dernier_synchro"] = dt.datetime.now().isoformat(timespec="seconds")
     _bank_save(cfg)
-    p = db.read_settings().get("excel_path")
-    if p and Path(p).exists():
-        res["import"] = _do_import(Path(p).read_bytes(), Path(p).name, auto_prices=False)
+    res["import"] = _reimport(True)
     return res
 
 
 @app.post("/api/banque/synchro")
 def bank_sync():
     return _bank_sync()
+
+
+TITRES = ("PEA", "CTO", "Assurance-vie", "PER", "PERCOL", "PEE")
+
+
+def _new_account(typ: str, etab: str, **extra) -> str:
+    """Identifiant du compte (créé s'il n'existe pas encore)."""
+    etab = etab.strip()[:40]
+    cid = releves.slug(f"{typ} {etab}")
+    if cid not in engine().accounts:
+        releves.write_account(app_dir() / cid, {"nom": f"{typ} {etab}".strip(), "type": typ, "etablissement": etab or None, **extra})
+    return cid
+
+
+class PositionsBody(BaseModel):
+    texte: str
+    type: str = "PEA"
+    etablissement: str = ""
+    id_compte: str | None = None
+
+
+@app.post("/api/positions")
+def positions_add(body: PositionsBody):
+    if body.type not in TITRES:
+        raise HTTPException(400, "Type de compte non prévu pour des titres.")
+    if len(body.texte) > releves.MAX_BYTES:
+        raise HTTPException(400, "Tableau trop gros.")
+    if body.id_compte and body.id_compte not in engine().accounts:
+        raise HTTPException(400, "Compte inconnu.")
+    rows, warns = portefeuille.parse(body.texte)
+    if not rows:
+        raise HTTPException(400, " ".join(warns[:3]))
+    known = {i: x.get("ticker") for i, x in engine().supports.items()}
+    for r in rows:
+        r["ticker"] = known.get(r["isin"]) or portefeuille.find_ticker(r["isin"], r["cours"])
+    cid = body.id_compte or _new_account(body.type, body.etablissement)
+    portefeuille.save(app_dir() / cid, dt.date.today(), rows)
+    return {"id_compte": cid, "lignes": len(rows), "valeur": round(sum(r["quantite"] * r["cours"] for r in rows), 2),
+            "sans_cours": [r["nom"] for r in rows if not r["ticker"]], "avertissements": warns, "import": _reimport(True)}
+
+
+class SoldeBody(BaseModel):
+    type: str
+    etablissement: str = ""
+    solde: float
+
+
+@app.post("/api/solde")
+def solde_add(body: SoldeBody):
+    """Compte invisible par la banque (livret, épargne salariale) : solde du jour saisi à la main."""
+    if body.type not in ("Livret A", "LDDS", "Livret", "PERCOL", "PEE", "PER", "Assurance-vie"):
+        raise HTTPException(400, "Type de compte non prévu.")
+    cid = _new_account(body.type, body.etablissement, solde_constant=1)
+    banque.merge_csv(app_dir() / cid / "saisie-soldes.csv",
+                     [{"date": dt.date.today().isoformat(), "solde": f"{body.solde:.2f}"}], "date", ["date", "solde"])
+    return {"id_compte": cid, "import": _reimport()}
 
 
 @app.delete("/api/banque/sessions/{session_id}")
@@ -341,7 +455,7 @@ def imports():
 @app.post("/api/prices/refresh")
 def refresh_prices():
     tables = db.load_tables()
-    return prices.refresh(tables, Engine(tables).hyp_str("indice_reference"))
+    return prices.refresh(tables, Engine(tables).hyp_str("indice_reference", "CW8.PA"))
 
 
 @app.get("/api/summary")
@@ -402,18 +516,249 @@ def budget(mois: str | None = None):
     return engine().budget(mois)
 
 
-@app.get("/api/simulation")
-def simulation(versement: float | None = None, rendement: float | None = None, volatilite: float | None = None):
-    def pct(x):
-        return None if x is None else x / 100
-    if versement is not None and not (0 <= versement <= 100000):
-        raise HTTPException(400, "Versement hors limites.")
-    return engine().simulation(versement, pct(rendement), pct(volatilite))
+@app.get("/api/abonnements")
+def subscriptions(mois: str | None = None):
+    if mois and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", mois):
+        raise HTTPException(400, "Mois attendu au format AAAA-MM.")
+    conf = db.read_settings()
+    return {**engine().subscription_calendar(mois), "ignores": conf.get("abonnements_ignores", [])}
+
+
+class IgnoreBody(BaseModel):
+    cle: str
+    ignorer: bool = True
+
+
+@app.post("/api/abonnements/ignorer")
+def subscription_ignore(body: IgnoreBody):
+    conf = db.read_settings()
+    cur = [k for k in conf.get("abonnements_ignores", []) if k != body.cle]
+    conf["abonnements_ignores"] = cur + ([body.cle] if body.ignorer else [])
+    db.write_settings(conf)
+    with _lock:
+        _cache["key"] = None
+    return {"ok": True}
+
+
+class NomBody(BaseModel):
+    cle: str
+    nom: str = ""
+
+
+@app.post("/api/abonnements/nom")
+def subscription_name(body: NomBody):
+    """Renomme une opération récurrente ; un nom vide rétablit le nom automatique."""
+    conf = db.read_settings()
+    noms = {k: v for k, v in conf.get("noms", {}).items() if k != body.cle}
+    if body.nom.strip():
+        noms[body.cle] = " ".join(body.nom.split())[:44]
+    conf["noms"] = noms
+    db.write_settings(conf)
+    with _lock:
+        _cache["key"] = None
+    return {"ok": True}
+
+
+@app.get("/api/conseils")
+def insights():
+    return engine().insights()
+
+
+@app.get("/api/performance-mensuelle")
+def monthly_performance():
+    return engine().monthly_performance()
+
+
+@app.get("/api/budget/prevu")
+def budget_planned(mois: str | None = None):
+    cfg = budget_prevu.load(_budget_file())
+    if not cfg:
+        return {"existe": False}
+    return budget_prevu.compute(engine()._budget_frame(), cfg, mois)
+
+
+def _budget_edit() -> dict:
+    cfg = budget_prevu.load(_budget_file())
+    if not cfg:
+        raise HTTPException(400, "Aucun budget prévu : charge d'abord ton fichier budget.json.")
+    return cfg
+
+
+@app.post("/api/budget/prevu")
+async def budget_load(file: UploadFile = File(...)):
+    try:
+        cfg = budget_prevu.validate(json.loads((await file.read()).decode("utf-8-sig")))
+    except (ValueError, UnicodeDecodeError) as exc:
+        raise HTTPException(400, str(exc)) from exc
+    old = budget_prevu.load(_budget_file())
+    if old:      # garde les règles et les dates déjà choisies dans l'app
+        cfg["regles"] = list({r["mot"]: r for r in cfg["regles"] + old["regles"]}.values())
+        dates = {x["nom"]: x["debut"] for x in old["lieux"]}
+        for x in cfg["lieux"]:
+            x["debut"] = x["debut"] or dates.get(x["nom"])
+    budget_prevu.save(_budget_file(), cfg)
+    return {"ok": True}
+
+
+class LieuBody(BaseModel):
+    nom: str
+    debut: dt.date | None = None
+
+
+@app.post("/api/budget/lieu")
+def budget_place(body: LieuBody):
+    cfg = _budget_edit()
+    for x in cfg["lieux"][1:]:
+        if x["nom"] == body.nom:
+            x["debut"] = body.debut.isoformat() if body.debut else None
+    dates = [x["debut"] for x in cfg["lieux"][1:] if x["debut"]]
+    if dates != sorted(dates):
+        raise HTTPException(400, "Les dates des lieux doivent se suivre.")
+    budget_prevu.save(_budget_file(), cfg)
+    return {"ok": True}
+
+
+class PosteBody(BaseModel):
+    categorie: str
+    poste: str
+    prevu: float
+
+
+@app.post("/api/budget/poste")
+def budget_amount(body: PosteBody):
+    cfg = _budget_edit()
+    for p in cfg["postes"]:
+        if (p["categorie"], p["poste"]) == (body.categorie, body.poste):
+            p["prevu"] = max(0.0, body.prevu)
+    budget_prevu.save(_budget_file(), cfg)
+    return {"ok": True}
+
+
+class RegleBody(BaseModel):
+    mot: str
+    categorie: str
+    poste: str
+
+
+@app.post("/api/budget/regle")
+def budget_rule(body: RegleBody):
+    cfg = _budget_edit()
+    mot = " ".join(body.mot.lower().split())
+    if len(mot) < 3:
+        raise HTTPException(400, "Mot-clé trop court : garde au moins 3 lettres.")
+    if body.categorie != budget_prevu.INTERNE and not any(
+            (p["categorie"], p["poste"]) == (body.categorie, body.poste) for p in cfg["postes"]):
+        raise HTTPException(400, "Poste inconnu.")
+    cfg["regles"] = [r for r in cfg["regles"] if r["mot"] != mot] + [{"mot": mot, "categorie": body.categorie, "poste": body.poste}]
+    budget_prevu.save(_budget_file(), cfg)
+    return {"ok": True}
+
+
+@app.get("/api/projection")
+def projection(epargne: float | None = None, place: float | None = None, rendement: float | None = None):
+    if any(x is not None and not 0 <= x <= 100000 for x in (epargne, place)) or (rendement is not None and not -5 <= rendement <= 20):
+        raise HTTPException(400, "Valeur hors limites.")
+    return engine().projection(epargne, place, None if rendement is None else rendement / 100)
+
+
+@app.get("/api/bilan-mensuel")
+def monthly_report(mois: str | None = None):
+    if mois and not re.fullmatch(r"\d{4}-(0[1-9]|1[0-2])", mois):
+        raise HTTPException(400, "Mois invalide.")
+    return engine().monthly_report(mois)
+
+
+class ProjetBody(BaseModel):
+    id: str | None = None
+    nom: str
+    cible: float
+    date: dt.date | None = None
+    versement: float = 0.0
+    reserve: float = 0.0
+    comptes: list[str] = []
+
+
+def _save_projects(rows: list[dict]) -> dict:
+    conf = db.read_settings()
+    conf["projets"] = rows
+    db.write_settings(conf)
+    with _lock:
+        _cache["key"] = None
+    return {"ok": True}
+
+
+@app.post("/api/projets")
+def project_save(body: ProjetBody):
+    """Crée ou modifie un projet."""
+    nom = " ".join(body.nom.split())[:60]
+    if not nom:
+        raise HTTPException(400, "Donne un nom à ton projet.")
+    if not 0 < body.cible <= 1e8 or not 0 <= body.versement <= 1e6 or not 0 <= body.reserve <= 1e8:
+        raise HTTPException(400, "Montant hors limites.")
+    if body.date and body.date <= dt.date.today():
+        raise HTTPException(400, "Choisis une date à venir.")
+    rows = db.read_settings().get("projets", [])
+    pid = body.id or secrets.token_hex(4)
+    if body.id and all(x["id"] != pid for x in rows):
+        raise HTTPException(404, "Projet introuvable.")
+    row = {"id": pid, "nom": nom, "cible": body.cible, "date": body.date.isoformat() if body.date else None,
+           "versement": body.versement, "reserve": 0.0 if body.comptes else body.reserve, "comptes": body.comptes}
+    return _save_projects([row if x["id"] == pid else x for x in rows] if body.id else [*rows, row])
+
+
+@app.delete("/api/projets/{pid}")
+def project_delete(pid: str):
+    rows = db.read_settings().get("projets", [])
+    if all(x["id"] != pid for x in rows):
+        raise HTTPException(404, "Projet introuvable.")
+    return _save_projects([x for x in rows if x["id"] != pid])
 
 
 @app.get("/api/dividends")
 def dividends():
     return engine().dividends()
+
+
+@app.get("/api/placements")
+def holdings(period: str = "TOUT"):
+    return engine().holdings(_period(period))
+
+
+class CibleBody(BaseModel):
+    parts: dict[str, float]
+
+
+@app.post("/api/cible")
+def target_save(body: CibleBody):
+    """Répartition visée, en pourcentage ; vide pour l'effacer."""
+    parts = {k.strip()[:40]: v for k, v in body.parts.items() if v}
+    if any(not 0 < v <= 100 for v in parts.values()) or (parts and abs(sum(parts.values()) - 100) > 0.5):
+        raise HTTPException(400, "Le total doit faire 100 %.")
+    conf = db.read_settings()
+    conf["cible"] = {k: v / 100 for k, v in parts.items()}
+    db.write_settings(conf)
+    with _lock:
+        _cache["key"] = None
+    return {"ok": True}
+
+
+class OuvertureBody(BaseModel):
+    id_compte: str
+    date: dt.date
+
+
+@app.post("/api/ouverture")
+def opening_date(body: OuvertureBody):
+    """Date d'ouverture d'un compte créé dans l'app (utile pour les 5 ans du PEA)."""
+    root = app_dir()
+    d = next((x for x in root.iterdir() if x.name == body.id_compte), None) if root.exists() else None
+    if d is None or not (d / "compte.json").exists():
+        raise HTTPException(404, "Ce compte vient de ton classeur : indique la date dans l'onglet Comptes.")
+    if not dt.date(1992, 1, 1) <= body.date <= dt.date.today():
+        raise HTTPException(400, "Date d'ouverture impossible.")
+    info = json.loads((d / "compte.json").read_text(encoding="utf-8"))
+    releves.write_account(d, {**info, "date_ouverture": body.date.isoformat()})
+    return _reimport()
 
 
 @app.get("/api/taxes")

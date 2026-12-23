@@ -1,0 +1,140 @@
+"""Paiements récurrents : abonnements, virements programmés, calendrier et prévision de fin de mois."""
+from __future__ import annotations
+
+import calendar
+import re
+
+import pandas as pd
+
+PREFIX = re.compile(r"^((prlv|prelevement|sepa|cb|carte|vir|virement|inst|paiement|achat|f|du|le|la)\s+)+")
+SAVING = re.compile(r"\b(pea|livret|ldds|lep|pel|assurance vie|per)\b")
+OWN_BANK = re.compile(r"\b(boursorama|boursobank|bourso|revolut|n26|lydia|sumeria|trade republic|fortuneo|hello bank|"
+                      r"credit mutuel|cmb|pea|livret|ldds|lep|pel)\b")
+
+
+def words(s: str) -> list[str]:
+    return re.findall(r"[a-zà-ÿ]+", str(s).lower())
+
+
+# services dont le libellé change à chaque prélèvement (ville, pays, référence)
+SERVICES = {"spotify": "Spotify", "netflix": "Netflix", "deezer": "Deezer", "disney plus": "Disney+", "disneyplus": "Disney+",
+            "amazon prime": "Amazon Prime", "prime video": "Prime Video", "canal+": "Canal+", "youtube premium": "YouTube Premium",
+            "google one": "Google One", "icloud": "iCloud", "apple com bill": "Apple", "strava": "Strava", "zwift": "Zwift",
+            "openai": "OpenAI", "claude ai": "Claude", "anthropic": "Claude", "free mobile": "Free Mobile", "sosh": "Sosh",
+            "bouygues telecom": "Bouygues Telecom", "sfr": "SFR", "red by sfr": "RED by SFR", "basic fit": "Basic-Fit",
+            "playstation": "PlayStation", "xbox": "Xbox", "nintendo": "Nintendo", "audible": "Audible", "dropbox": "Dropbox",
+            "microsoft": "Microsoft", "adobe": "Adobe", "navigo": "Navigo"}
+SMALL = {"de", "du", "des", "la", "le", "les", "et", "a", "au", "en", "sur"}
+
+
+def key(label: str) -> str:
+    """Libellé sans date, référence ni code variable (« Spotify P4A1B196 » et « Spotify P77C0 » se rejoignent)."""
+    toks = [t for t in re.split(r"[\s*#:_.'’]+", str(label).lower()) if t and not re.search(r"\d", t)]
+    k = PREFIX.sub("", " ".join(toks) + " ").strip(" -")
+    return next((s for s in SERVICES if re.match(re.escape(s) + r"(\s|$)", k)), k)
+
+
+def nice(label: str) -> str:
+    """Nom lisible d'une opération."""
+    k = key(label)
+    if k in SERVICES:
+        return SERVICES[k]
+    if re.search(r"\bsalaires?\b", k):
+        return "Salaire"
+    if re.match(r"caf\b", k):
+        return "CAF"
+    if re.match(r"(\S+ \S+) de \1\b", k):
+        return "Virement entre tes comptes"
+    m = re.match(r"(?:vers|wero) (.+?)(?: de .*)?$", k)
+    pre = ("Virement vers " if k.startswith("vers ") else "Wero, ") if m else ""
+    ws = (m.group(1) if m else k).split()
+    txt = " ".join(w if i and w in SMALL else w[:1].upper() + w[1:] for i, w in enumerate(ws))[:44].strip()
+    return pre + txt if txt else str(label)[:44]
+
+
+def own_transfer(label: str, owner: set[str]) -> str | None:
+    """« Épargne » ou « Virement interne » si le virement va vers soi-même, sinon None."""
+    low = " ".join(str(label).lower().split())
+    if not low.startswith(("vir", "vers ")) or not owner:
+        return None
+    m = re.search(r"\bvers (.+?) de\b", low)
+    if m:
+        dest = m.group(1)
+        own = owner <= set(words(dest)) or bool(OWN_BANK.search(dest))
+    else:
+        head = re.sub(r"^vir\w*\s+((sepa|inst|instantane|de|m|mr|mme)\s+)*", "", low)
+        # « Virement depuis BoursoBank PRÉNOM NOM » : la banque n'y nomme que le titulaire
+        m = re.match(r"(?:virement )?depuis \S+ (.+)", head)
+        own = owner <= set(words(m.group(1) if m else head)[:len(owner)])
+    return ("Épargne" if SAVING.search(low) else "Virement interne") if own else None
+
+
+def _month_add(d: pd.Timestamp, n: int, day: int) -> pd.Timestamp:
+    y, m = divmod(d.year * 12 + d.month - 1 + n, 12)
+    return pd.Timestamp(y, m + 1, min(day, calendar.monthrange(y, m + 1)[1]))
+
+
+def detect(df: pd.DataFrame, today: pd.Timestamp, ignored: set[str] = frozenset()) -> list[dict]:
+    """Séries mensuelles (3 fois ou plus) ou annuelles (2 fois ou plus). df : date, libelle, montant, categorie, nature."""
+    out = []
+    if not len(df):
+        return out
+    d = df.assign(cle=df["libelle"].map(key), sens=df["montant"] > 0)
+    for (k, sens), g in d.groupby(["cle", "sens"]):
+        if not k or k in ignored or len(g) < 2:
+            continue
+        g = g.sort_values("date").drop_duplicates("date")
+        gaps, amt = g["date"].diff().dt.days.dropna(), g["montant"].abs()
+        if not len(gaps):
+            continue
+        med, last = float(gaps.median()), g.iloc[-1]
+        recent = amt.tail(4)
+        if len(g) >= 3 and 26 <= med <= 35 and (gaps.between(18, 47).mean() >= 0.7):
+            step, freq, grace = 1, "mensuel", 20
+        elif 350 <= med <= 380:
+            step, freq, grace = 12, "annuel", 30
+        else:
+            continue
+        tol = 0.35 if sens else 0.25          # un salaire varie plus qu'un abonnement
+        if recent.std(ddof=0) > tol * recent.mean():
+            continue
+        days = g["date"].dt.day.tail(6)
+        # date qui glisse d'un mois à l'autre : on repart du dernier paiement
+        day = int(days.median()) if days.std(ddof=0) <= 4 or days.max() - days.min() > 24 else int(last["date"].day)
+        nxt = _month_add(last["date"], step, day)
+        while (nxt - last["date"]).days < 15:
+            nxt = _month_add(nxt, 1, day)
+        if (today - nxt).days > grace:         # plus prélevé : arrêté
+            continue
+        late = nxt < today
+        if (today - nxt).days > 5:             # échéance manquée : on vise la suivante plutôt qu'aujourd'hui
+            nxt = _month_add(nxt, step, day)
+        amount = float(abs(last["montant"]))
+        before = float(amt.iloc[:-1].median())
+        nature = last["nature"]
+        out.append({"cle": k, "nom": nice(last["libelle"]), "categorie": last["categorie"], "frequence": freq,
+                    "type": "revenu" if nature == "revenu" else "virement" if nature in ("epargne", "interne") else "abonnement",
+                    "sens": "entree" if sens else "sortie", "montant": round(amount, 2),
+                    "par_mois": round(amount / step, 2), "par_an": round(amount * 12 / step, 2), "jour": day,
+                    "dernier": last["date"], "prochain": max(nxt, today), "retard": bool(late), "pas": step,
+                    "hausse": round(amount - before, 2) if nature == "depense" and amount - before > max(0.3, 0.02 * before) else None,
+                    "depuis": g["date"].iloc[0], "nb": int(len(g)), "total": round(float(amt.sum()), 2),
+                    "passes": [{"date": x, "montant": round(float(abs(m)), 2)} for x, m in zip(g["date"], g["montant"])]})
+    return sorted(out, key=lambda r: (r["type"] != "abonnement", -r["par_mois"]))
+
+
+def month_events(subs: list[dict], month: str, today: pd.Timestamp) -> list[dict]:
+    """Paiements du mois : passés (réels) et à venir (estimés)."""
+    start = pd.Timestamp(month + "-01")
+    end = start + pd.offsets.MonthEnd(0)
+    ev = []
+    for s in subs:
+        base = {k: s[k] for k in ("cle", "nom", "type", "sens", "categorie")}
+        ev += [{**base, "date": p["date"], "montant": p["montant"], "prevu": False} for p in s["passes"] if start <= p["date"] <= end]
+        d, i = s["prochain"], 0
+        while d <= end and i < 60:
+            if d >= start:
+                ev.append({**base, "date": d, "montant": s["montant"], "prevu": True})
+            i += 1
+            d = _month_add(s["prochain"], i * s["pas"], s["jour"])
+    return sorted(ev, key=lambda e: (e["date"], -e["montant"]))

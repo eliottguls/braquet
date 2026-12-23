@@ -38,6 +38,11 @@ SPECS: dict[str, dict] = {
         ("plafond", ["plafond_", "plafond", "plafond_eur"], NUM, False),
         ("disponibilite", ["disponibilite"], STR, False),
         ("remarque", ["remarque"], STR, False),
+        # compte repris en cours de route : ce qui s'est passé avant la première opération connue
+        ("reprise_au", ["reprise_au"], DATE, False),
+        ("gains_anterieurs", ["gains_anterieurs"], NUM, False),
+        ("frais_anterieurs", ["frais_anterieurs"], NUM, False),
+        ("solde_constant", ["solde_constant"], INT, False),
     ]},
     "operations": {"label": "Opérations", "required": True, "cols": [
         ("date", ["date"], DATE, True),
@@ -124,7 +129,7 @@ SPECS: dict[str, dict] = {
     ]},
 }
 
-ACCOUNT_TYPES = ["Livret A", "LDDS", "LEP", "Livret Jeune", "PEL", "PEA", "CTO", "Assurance-vie",
+ACCOUNT_TYPES = ["Livret A", "LDDS", "LEP", "Livret Jeune", "Livret", "PEL", "PEA", "CTO", "Assurance-vie",
                  "PER", "PERCOL", "PEE", "Compte courant", "Crypto", "Immobilier", "Crédit"]
 OP_TYPES = ["dépôt", "retrait", "achat", "vente", "dividende", "intérêts", "frais", "abondement"]
 CLASSES = ["action", "obligation", "monétaire", "fonds euros", "crypto", "or", "immobilier"]
@@ -192,13 +197,15 @@ def _to_num(v) -> float:
     return float(s)
 
 
-def read_workbook(content: bytes, filename: str = "import.xlsx",
+def read_workbook(content: bytes | None, filename: str = "import.xlsx",
                   releves_dir: "str | None" = None) -> tuple[dict[str, pd.DataFrame], Report, str]:
-    """Lit le classeur, valide chaque onglet et renvoie des tables propres."""
+    """Lit le classeur, valide chaque onglet et renvoie des tables propres.
+
+    Sans classeur (content = None), les données viennent seulement des dossiers de relevés."""
     rep = Report()
-    sha = hashlib.sha256(content).hexdigest()
+    sha = hashlib.sha256(content or b"").hexdigest()
     try:
-        sheets = pd.read_excel(io.BytesIO(content), sheet_name=None, header=0, dtype=object,
+        sheets = {} if content is None else pd.read_excel(io.BytesIO(content), sheet_name=None, header=0, dtype=object,
                                engine="openpyxl")
     except Exception as exc:  # fichier illisible
         rep.err("(fichier)", None, None, f"Fichier illisible : {exc}")
@@ -212,9 +219,9 @@ def read_workbook(content: bytes, filename: str = "import.xlsx",
         df = by_norm.get(key)
         cols = spec["cols"]
         if df is None:
-            if spec["required"]:
+            if spec["required"] and content is not None:
                 rep.err(label, None, None, "Onglet manquant.")
-            tables[key] = pd.DataFrame(columns=[c[0] for c in cols])
+            tables[key] = pd.DataFrame(columns=[c[0] for c in cols], dtype=object)
             continue
         header_map = {norm(h): h for h in df.columns}
         rename = {}
@@ -282,9 +289,8 @@ def read_workbook(content: bytes, filename: str = "import.xlsx",
     if rep.errors and not tables:
         return tables, rep, sha
     if releves_dir and "comptes" in tables:
-        from pathlib import Path
         from .releves import merge_into
-        merge_into(tables, Path(releves_dir), rep)
+        merge_into(tables, releves_dir, rep)
     _cross_checks(tables, rep)
     return tables, rep, sha
 

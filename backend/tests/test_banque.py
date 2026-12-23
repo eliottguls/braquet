@@ -43,7 +43,7 @@ def test_state_only_returns_to_braquet():
 def test_transaction_rows():
     debit = {"transaction_amount": {"amount": "62.35", "currency": "EUR"}, "credit_debit_indicator": "DBIT",
              "status": "BOOK", "booking_date": "2026-12-03", "remittance_information": ["CARTE 02/12", "SUPERMARCHE"],
-             "transaction_id": "T1"}
+             "entry_reference": "T1"}
     credit = {"transaction_amount": {"amount": "2450.00", "currency": "EUR"}, "credit_debit_indicator": "CRDT",
               "status": "BOOK", "value_date": "2026-11-27", "debtor": {"name": "EMPLOYEUR"}, "entry_reference": "E9"}
     pending = {**debit, "status": "PDNG", "transaction_id": "T2"}

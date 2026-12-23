@@ -1,6 +1,6 @@
 # Braquet — consignes pour Claude Code
 
-App locale perso de suivi de patrimoine (clone de Finary), alimentée par un classeur Excel. Spec complète : https://claude.ai/artifact/TeT5agWDi91qSgkHhULz5R
+App locale perso de suivi de patrimoine, inspirée de Finary, alimentée par les banques, des relevés CSV ou un classeur Excel facultatif. Spec complète : https://claude.ai/artifact/TeT5agWDi91qSgkHhULz5R
 
 ## Stack
 - Backend : Python 3.11+, FastAPI, DuckDB (fichier `data/patrimoine.duckdb`), pandas, yfinance. Port 8765, écoute sur 127.0.0.1 uniquement.
@@ -22,6 +22,19 @@ App locale perso de suivi de patrimoine (clone de Finary), alimentée par un cla
 - Thème sombre ardoise (#10171b) avec accent laiton (#d9ae3f) ; police Archivo auto-hébergée (aucune requête vers Google Fonts).
 - Une couleur par entité (classe, poche, catégorie) via `colorOf` dans `lib.js`, jamais selon le rang.
 - Ne jamais versionner `data/` (données personnelles).
+
+## Règles d'affichage
+- Navigation : Synthèse, Patrimoine, Budget (avec Abonnements), Placements (/analyse), Projets (/objectifs), Banques et réglages. Style commun à la fin de styles.css.
+- Patrimoine passé : soldes recalculés à partir des mouvements (`_balance_history`) ; le solde du jour reste celui de la banque. La courbe commence à `reprise_au` si un compte est repris en route.
+- Virements entre ses propres comptes : `recurrents.own_transfer`, jamais des dépenses. Abonnements, calendrier et prévision : `recurrents.py`.
+- Français simple, période toujours précisée, zones tactiles de 44 px, API en `no-store`.
+- Noms affichés des opérations : `engine.label_name` (nom choisi dans `settings.json`, sinon `recurrents.nice`). Règles évidentes de classement : `budget_prevu.EVIDENTS`, jamais prioritaires sur celles de l'utilisateur.
+- « Il reste » = reçu − dépensé − mis de côté, partout.
+- Gain hors versements : une seule définition, `engine.period_gain`, pour tous les écrans (testée).
+- Contenu des ETF (pays, secteurs, entreprises) : `compositions.py`, chiffres datés et sourcés, à rafraîchir de temps en temps ; jamais inventés. Fonds inconnu : non compté et signalé. Note de diversification : `engine._look_through`, seuils affichés à l'écran.
+- Répartition visée : `settings.json` (`cible`), prioritaire sur le classeur.
+- Projection (`engine.projection`) : seul l'argent placé suit la Bourse ; valeurs par défaut = moyennes des 12 derniers mois complets (`saving_habits`). Projets créés dans l'app : `settings.json` (`projets`). Bilan du mois : `engine.monthly_report`.
+- L'Excel est facultatif.
 
 ## Prochaines étapes (V2)
 Serveur MCP local. Déjà faits : connecteur Enable Banking en lecture seule (`app/banque.py`, écran Ma banque ; la clé .pem reste dans data/, aucun appel de paiement), historique des cours par titre, relevés CSV (dossier Relevés/<id_compte>), scanner de frais, diversification, budget, simulateur Monte-Carlo, dividendes, rééquilibrage, fiscalité latente, bilan PDF, mode discret.
