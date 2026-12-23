@@ -1,4 +1,4 @@
-import { useApi, useApp, fmtEur, fmtPct, periodLong, colorOf } from '../lib.js'
+import { useApi, useApp, fmtEur, fmtPct, fmtDate, periodLong, colorOf } from '../lib.js'
 import { Link } from 'react-router-dom'
 import { PeriodChips, Empty, ErrorBox } from '../components/ui.jsx'
 import { CompareChart, Donut, MonthBars, FeesChart, BarList } from '../components/charts.jsx'
@@ -47,12 +47,7 @@ export default function Analyse() {
             <section className="card"><h2>Par poche</h2><Donut rows={data.repartition.poches} kind="poche" size={140} /></section>
           </div>
 
-          <section className="card">
-            <div className="card-title"><h2>Dividendes et intérêts</h2>
-              <span className="muted small">{fmtEur(data.dividendes.douze_mois)} sur 12 mois{data.dividendes.rendement != null ? ` · rendement ${fmtPct(data.dividendes.rendement, false)}` : ''}</span></div>
-            <MonthBars data={data.dividendes.par_mois} faded={data.dividendes.projection} />
-            <p className="muted small" style={{ marginBottom: 0 }}>Barres claires : projection sur 12 mois, en reprenant les versements du même mois l'an dernier.</p>
-          </section>
+          <Dividends />
 
           <section className="card">
             <h2>Versements nets par mois</h2>
@@ -121,6 +116,46 @@ function Diversification() {
         <div><h3 className="small muted">Par taille</h3><BarList rows={d.tailles} /></div>
       </div>
       <p className="muted small" style={{ marginBottom: 0 }}>Calculé avec la zone, le secteur et la taille de chaque support (onglet Supports). Un ETF monde compte en entier dans « Monde ».</p>
+    </section>
+  )
+}
+
+function Dividends() {
+  const { data: d } = useApi('/api/dividends')
+  if (!d) return null
+  const has = d.recu_total || d.a_venir_12m
+  const past = d.mois.filter((m) => !m.futur).map((m) => ({ mois: m.mois, montant: m.recu }))
+  const next = d.mois.filter((m) => m.futur).map((m) => ({ mois: m.mois, montant: m.prevu }))
+  return (
+    <section className="card">
+      <div className="card-title"><h2>Dividendes</h2><span className="muted small">12 derniers mois et 12 prochains</span></div>
+      {!has ? <p className="muted small" style={{ margin: 0 }}>Aucun dividende : saisis-les dans Opérations avec le type « dividende » et l'ISIN du titre.</p> : <>
+        <div className="kpis" style={{ marginBottom: 16 }}>
+          <div className="kpi"><div className="muted small">Reçus sur 12 mois</div><div className="v num">{fmtEur(d.recu_12m)}</div><div className="muted small">{fmtEur(d.recu_total)} depuis le début</div></div>
+          <div className="kpi"><div className="muted small">Attendus sur 12 mois</div><div className="v num">{fmtEur(d.a_venir_12m)}</div><div className="muted small">soit {fmtEur(d.par_mois)} par mois</div></div>
+          <div className="kpi"><div className="muted small">Rendement</div><div className="v num">{fmtPct(d.rendement_portefeuille, false)}</div><div className="muted small">sur {fmtEur(d.valeur_titres)} de titres</div></div>
+        </div>
+        <MonthBars data={past} faded={next} />
+        <p className="muted small">Barres pâles : dividendes attendus, au même montant par action que l'an dernier, multiplié par ce que tu détiens aujourd'hui.</p>
+        <div className="grid2">
+          <div className="table-wrap">
+            <table className="data">
+              <thead><tr><th>Titre</th><th className="r">Reçus 12 mois</th><th className="r">Attendus</th><th className="r">Rendement</th></tr></thead>
+              <tbody>{d.titres.map((t) => (
+                <tr key={t.isin || t.nom}><td>{t.nom}</td><td className="r">{fmtEur(t.recu_12m)}</td><td className="r">{fmtEur(t.a_venir_12m)}</td>
+                  <td className="r">{fmtPct(t.rendement, false)}</td></tr>))}</tbody>
+            </table>
+          </div>
+          <div>
+            <h3 className="small muted" style={{ margin: '8px 0' }}>Prochains versements</h3>
+            {d.prochains.length ? d.prochains.map((x, i) => (
+              <div key={i} className="spread small" style={{ padding: '7px 0', borderBottom: '1px solid var(--border)' }}>
+                <span><span className="num">{fmtDate(x.date, { day: '2-digit', month: 'short', year: 'numeric' })}</span> <span className="muted">{x.nom}</span></span>
+                <span className="num" style={{ fontWeight: 600 }}>{fmtEur(x.montant, 2)}</span>
+              </div>)) : <div className="muted small">Aucun versement attendu.</div>}
+          </div>
+        </div>
+      </>}
     </section>
   )
 }
