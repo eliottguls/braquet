@@ -55,6 +55,17 @@ Relevés/
 
 Le nom du sous-dossier est l'`id_compte`. Les formats français courants sont reconnus (séparateur `;`, virgule décimale, Windows-1252, lignes d'en-tête avant le tableau, colonnes Débit et Crédit). Des exports qui se recouvrent ne créent pas de doublon. La catégorie donnée par la banque sert quand aucune de tes Règles ne correspond. Un titre inconnu est ajouté aux Supports sans cours automatique : complète son ticker et sa classe.
 
+### Ma banque (Enable Banking)
+
+Braquet peut récupérer tout seul les soldes et les opérations de tes comptes bancaires, en lecture seule, par [Enable Banking](https://enablebanking.com) (agrégateur DSP2 agréé, gratuit en mode restreint pour tes propres comptes) :
+
+1. Crée une appli sur enablebanking.com (service Account Information seulement, adresse de retour `https://eliottguls.github.io/braquet/retour-banque.html`), puis relie-la à tes comptes avec « Activate by linking accounts ».
+2. Copie la clé privée `.pem` téléchargée à la création dans le dossier `data` de Braquet. Elle ne doit jamais quitter ton PC.
+3. Ouvre l'écran Ma banque (depuis Import), colle l'identifiant de l'appli, choisis ta banque et identifie-toi chez elle.
+4. Pour chaque compte, choisis l'`id_compte` où le ranger, puis Synchroniser.
+
+La synchro écrit `Relevés/<id_compte>/banque-….csv` (opérations comptabilisées et soldes) puis réimporte : ces lignes passent par les mêmes contrôles qu'un relevé CSV, sans doublon. Braquet resynchronise au lancement si la dernière synchro a plus de 6 heures. L'accès donné par ta banque dure 90 à 180 jours ; l'écran prévient avant la fin. La page de retour sur GitHub Pages ne fait que renvoyer vers ton PC (127.0.0.1 ou ton adresse Tailscale) : le code passe dans le fragment `#` de l'adresse, que le navigateur n'envoie à aucun serveur, et il ne sert à rien sans ta clé privée.
+
 Un import est refusé tant qu'il reste une erreur, et les données précédentes sont conservées. Réimporter le même fichier ne crée pas de doublon : chaque import remplace toutes les données.
 
 ## Ce que l'app calcule

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import QRCode from 'qrcode'
+import { Link } from 'react-router-dom'
 import { api, useApi, useApp, fmtDate, DEMO, BASE } from '../lib.js'
 import { ErrorBox } from '../components/ui.jsx'
 
@@ -57,6 +58,10 @@ export default function Import() {
         </section>
         <ErrorBox error={err} />
         {report && <Report r={report} />}
+        <section className="card spread" style={{ flexWrap: 'wrap' }}>
+          <div><h2 style={{ margin: 0 }}>Ma banque</h2><p className="small muted" style={{ margin: '4px 0 0' }}>Soldes et opérations récupérés automatiquement par Enable Banking, en lecture seule.</p></div>
+          <Link to="/banque" className="btn primary">Relier ou synchroniser</Link>
+        </section>
         <Telephone />
         <Releves onImported={(r) => { setReport(r); history.reload(); if (r.ok !== false) bump() }} />
         <section className="card table-wrap">
@@ -97,7 +102,7 @@ function Report({ r }) {
   )
 }
 
-const GENRE = { mouvements: 'Mouvements (Budget)', operations: 'Opérations de bourse' }
+const GENRE = { mouvements: 'Mouvements (Budget)', operations: 'Opérations de bourse', soldes: 'Soldes' }
 
 function Releves({ onImported }) {
   const { data, reload } = useApi(DEMO ? '/api/status' : '/api/releves')
