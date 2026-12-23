@@ -4,6 +4,7 @@ App locale perso de suivi de patrimoine (clone de Finary), alimentée par un cla
 
 ## Stack
 - Backend : Python 3.11+, FastAPI, DuckDB (fichier `data/patrimoine.duckdb`), pandas, yfinance. Port 8765, écoute sur 127.0.0.1 uniquement.
+- Accès téléphone : Tailscale Serve (`telephone.bat`) publie 127.0.0.1:8765 en HTTPS pour les seuls appareils du tailnet ; état dans `app/acces.py` et `/api/acces`. Ne jamais ouvrir l'app sur 0.0.0.0 ni sur internet.
 - Frontend : React 18 + Vite + Recharts, JS (pas de TypeScript), CSS dans `frontend/src/styles.css`. Router en hash.
 - L'API sert `frontend/dist` : penser à `npm run build` après toute modif de l'interface.
 
