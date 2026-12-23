@@ -1,7 +1,7 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useApi, useApp, fmtEur, fmtNum, fmtPct, fmtDate, periodLong } from '../lib.js'
 import { PeriodChips, Delta, ErrorBox } from '../components/ui.jsx'
-import { PriceChart } from '../components/charts.jsx'
+import { BarList, PriceChart } from '../components/charts.jsx'
 
 const TYPE = { achat: 'Achat', vente: 'Vente', dividende: 'Dividende' }
 
@@ -28,16 +28,26 @@ export default function Titre() {
           <section className="hero-block">
             <div className="hero-label">{[t.ticker, t.isin, t.classe].filter(Boolean).join(', ')}</div>
             <div className="hero num">{fmtEur(t.prix_actuel, 2)}</div>
-            <div className="row"><Delta pct={t.perf_periode} /><span className="muted small">cours {periodLong(period)}</span></div>
+            <div className="row"><Delta pct={t.perf_periode} /><span className="muted small">{period === 'TOUT' && t.serie?.length ? `depuis le ${fmtDate(t.serie[0].d)}` : periodLong(period)}</span></div>
             <div style={{ marginTop: 16 }}><PriceChart data={t.serie} ops={t.operations} /></div>
           </section>
           <div className="kpis">
             <div className="kpi"><div className="muted small">Quantité</div><div className="v num">{fmtNum(t.quantite)}</div></div>
             <div className="kpi"><div className="muted small">Valeur</div><div className="v num">{fmtEur(t.valeur)}</div></div>
-            <div className="kpi"><div className="muted small">Prix de revient moyen</div><div className="v num">{fmtEur(t.pru, 2)}</div><div className="muted small">frais d'achat inclus</div></div>
-            <div className="kpi"><div className="muted small">Plus-value latente</div><div className="v num">{fmtEur(t.plus_value)}</div><div className="small"><Delta pct={t.plus_value_pct} /></div></div>
+            <div className="kpi"><div className="muted small">Ton prix d'achat moyen</div><div className="v num">{fmtEur(t.pru, 2)}</div><div className="muted small">frais d'achat inclus</div></div>
+            <div className="kpi"><div className="muted small">{t.plus_value >= 0 ? 'Tu gagnes' : 'Tu perds'}</div><div className="v num">{fmtEur(t.plus_value)}</div><div className="small"><Delta pct={t.plus_value_pct} /></div></div>
             {t.dividendes > 0 && <div className="kpi"><div className="muted small">Dividendes reçus</div><div className="v num">{fmtEur(t.dividendes, 2)}</div></div>}
           </div>
+          {t.contenu && (
+            <section className="card">
+              <h2>Ce que contient ce fonds</h2>
+              <p style={{ marginTop: 0 }}>Il suit l'indice {t.contenu.indice}, soit {t.contenu.entreprises.toLocaleString('fr-FR')} entreprises.{t.contenu.capitalisant && ' Les dividendes sont réinvestis dans le fonds : tu ne les reçois pas sur ton compte.'}{t.ter != null && ` Frais : ${fmtPct(t.ter * 100, false)} par an, déjà déduits du cours.`}</p>
+              <div className="grid3">
+                {[['Pays', t.contenu.pays], ['Secteurs', t.contenu.secteurs.slice(0, 6)], ['Plus grosses entreprises', t.contenu.top.slice(0, 6)]].map(([l, r]) => <div key={l}><h3 className="small muted">{l}</h3><BarList rows={r} /></div>)}
+              </div>
+              <p className="muted small" style={{ marginBottom: 0 }}>Source : {t.contenu.source} du {fmtDate(t.contenu.date)}.</p>
+            </section>
+          )}
           {t.comptes?.length > 0 && (
             <section className="card">
               <h2>Détenu sur</h2>

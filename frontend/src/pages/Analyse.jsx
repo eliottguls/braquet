@@ -1,79 +1,150 @@
 import { useEffect, useState } from 'react'
-import { useApi, useApp, fmtEur, fmtPct, fmtDate, periodLong, colorOf, DEMO } from '../lib.js'
+import { api, useApi, useApp, fmtEur, fmtSigned, fmtPct, fmtDate, periodLong, colorOf, tone, DEMO } from '../lib.js'
 import { Range } from './Objectifs.jsx'
 import { Link } from 'react-router-dom'
-import { PeriodChips, Empty, ErrorBox } from '../components/ui.jsx'
-import { CompareChart, Donut, MonthBars, FeesChart, BarList } from '../components/charts.jsx'
+import { PeriodChips, Empty, ErrorBox, Repli, Skeleton } from '../components/ui.jsx'
+import { CompareChart, MonthBars, FeesChart, BarList } from '../components/charts.jsx'
+
+const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+const INDICE = (t) => (t === 'CW8.PA' ? 'un ETF Monde' : t)
 
 export default function Analyse() {
   const { period, status } = useApp()
   const { data, error, loading } = useApi(`/api/analysis?period=${period}`)
-  if (status && !status.donnees) return <><div className="topbar"><h1>Analyse</h1></div><Empty /></>
-  const p = data?.portefeuille
+  const { data: h } = useApi(`/api/placements?period=${period}`)
+  const { data: d } = useApi('/api/diversification')
+  const titre = <div className="topbar"><h1>Placements</h1></div>
+  if (status && !status.donnees) return <>{titre}<Empty /></>
+  if (!data || !h) return <>{titre}{error ? <ErrorBox error={error} /> : <Skeleton hero />}</>
+  if (h.vide) return <>{titre}<div className="card empty"><h2>Aucun placement pour le moment</h2><p className="muted">Ajoute ton PEA ou ton compte-titres avec le fichier de positions de ta banque.</p><Link to="/reglages" className="btn primary">Ajouter un compte</Link></div></>
+  const p = data.portefeuille, q = h.equivalent, g = h.gain_periode
+  const depuis = period === 'TOUT' ? `depuis le ${fmtDate(h.debut)}` : periodLong(period)
   return (
     <>
-      <div className="topbar"><h1>Analyse</h1><PeriodChips /></div>
+      {titre}
       <ErrorBox error={error} />
-      {data && (
-        <div className={'stack' + (loading ? ' loading' : '')}>
-          <section className="card">
-            <div className="card-title"><h2>Performance des placements</h2><span className="muted small">{periodLong(period)}</span></div>
-            <div className="kpis" style={{ marginBottom: 16 }}>
-              <div className="kpi"><div className="muted small">Performance (TWR)</div><div className="v num">{fmtPct(p.twr)}</div><div className="muted small">versements exclus</div></div>
-              <div className="kpi"><div className="muted small">Rendement annuel (TRI)</div><div className="v num">{fmtPct(p.tri)}</div><div className="muted small">selon tes dates de versement</div></div>
-              <div className="kpi"><div className="muted small">{p.indice || 'Indice de référence'}</div><div className="v num">{fmtPct(p.indice_perf)}</div><div className="muted small">même période</div></div>
-              <div className="kpi"><div className="muted small">Plus-values réalisées</div><div className="v num">{fmtEur(p.plus_values_realisees)}</div><div className="muted small">depuis le début</div></div>
-              <div className="kpi"><div className="muted small">Frais payés</div><div className="v num">{fmtEur(p.frais)}</div><div className="muted small">depuis le début</div></div>
-            </div>
-            <CompareChart data={p.serie} indexName={p.indice} />
-          </section>
+      <div className={'home' + (loading ? ' loading' : '')}>
+        <section className="home-main" aria-label="Valeur de tes placements">
+          <div className="muted">Tes placements valent</div>
+          <div className="big num">{fmtEur(h.valeur)}</div>
+          {g != null && <div className="change"><strong className={'num ' + tone(g)}>{fmtSigned(g)}</strong> {g >= 0 ? 'gagnés' : 'perdus'} {depuis}, hors versements</div>}
+          <dl className="origin">
+            <div><dt>Versé en tout</dt><dd className="num">{fmtEur(h.verse)}</dd></div>
+            <div><dt>{h.gain >= 0 ? 'Gagné' : 'Perdu'} depuis l'ouverture</dt><dd className={'num ' + tone(h.gain)}>{fmtSigned(h.gain)}</dd></div>
+            <div><dt>Pas encore investi</dt><dd className="num">{fmtEur(h.especes, h.especes < 100 ? 2 : 0)}</dd></div>
+          </dl>
+          <CompareChart data={p.serie} indexName={p.indice} />
+          {q && <p className="compare">Le même argent, versé aux mêmes dates dans {INDICE(q.indice)}, vaudrait <b className="num">{fmtEur(q.valeur)}</b>{Math.abs(q.ecart) >= 1 && <>, soit <b className="num">{fmtEur(Math.abs(q.ecart))} de {q.ecart < 0 ? 'plus' : 'moins'}</b> que toi</>}. <span className="muted">Calculé {depuis}. Le passé ne dit rien du futur.</span></p>}
+          <PeriodChips />
+        </section>
 
-          <Fees />
-          <Taxes />
-          <Diversification />
+        <section className="home-money">
+          <h2>Ce que tu détiens</h2>
+          {h.lignes.map((l) => (
+            <Link key={l.isin} to={`/titre/${encodeURIComponent(l.isin)}`} className="money-row">
+              <i style={{ background: colorOf('classe', l.classe) }} />
+              <span className="grow"><b>{l.nom}</b><small>{l.part != null ? `${l.part.toLocaleString('fr-FR')} % de tes placements` : 'Cours manquant'}</small></span>
+              <span className="amount num"><b>{l.valeur != null ? fmtEur(l.valeur) : '—'}</b><small className={tone(l.plus_value)}>{fmtSigned(l.plus_value)} ({fmtPct(l.plus_value_pct)})</small></span>
+            </Link>))}
+          <p className="muted small">Gain ou perte par rapport à ton prix d'achat moyen. Touche une ligne pour son cours et ce qu'elle contient.</p>
+        </section>
 
-          <section className="card">
-            <div className="card-title"><h2>Performance par classe d'actifs</h2><span className="muted small">évolution des cours {periodLong(period)}, pondérée par tes quantités</span></div>
-            {data.classes.length ? (
-              <table className="data">
-                <thead><tr><th>Classe</th><th className="r">Valeur</th><th className="r">Performance</th></tr></thead>
-                <tbody>{data.classes.map((c) => (
-                  <tr key={c.classe}><td><i style={{ display: 'inline-block', width: 10, height: 10, borderRadius: 2, background: colorOf('classe', c.classe), marginRight: 8 }} />{c.classe}</td>
-                    <td className="r">{fmtEur(c.valeur)}</td><td className="r">{fmtPct(c.perf)}</td></tr>))}
-                </tbody>
-              </table>
-            ) : <div className="muted small">Aucune position cotée.</div>}
-          </section>
+        <aside className="home-side">
+          <Note d={d} />
+          <Mensuel />
+        </aside>
+      </div>
 
-          <div className="grid2">
-            <section className="card"><h2>Par classe d'actifs</h2><Donut rows={data.repartition.classes} kind="classe" size={140} /></section>
-            <section className="card"><h2>Par poche</h2><Donut rows={data.repartition.poches} kind="poche" size={140} /></section>
-          </div>
-
-          <Rebalance />
-          <Dividends />
-
-          <section className="card">
-            <h2>Versements nets par mois</h2>
-            <MonthBars data={data.versements} color="#00a888" />
-          </section>
-        </div>
-      )}
+      <div className="stack" style={{ marginTop: 28 }}>
+        <Contenu d={d} />
+        <Repli titre="Frais" texte="Ce que tes placements te coûtent, chaque année et à long terme"><Fees /></Repli>
+        <Repli titre="Dividendes" texte="Reçus et à venir"><Dividends /></Repli>
+        <Repli titre="Impôts si tu vendais" texte="Estimation si tout était vendu aujourd'hui"><Taxes /></Repli>
+        <Repli titre="Répartition visée" texte="Où placer ton prochain versement"><Rebalance /></Repli>
+        <Repli titre="Versements par mois" texte="Argent ajouté à tes placements, retraits déduits"><MonthBars data={data.versements} color="#00a888" /></Repli>
+        <Repli titre="Chiffres détaillés" texte={`Mesures utilisées par les professionnels, ${depuis}`}>
+          <dl className="facts">
+            <div><dt>Évolution des placements seuls<small>Sans tenir compte du moment de tes versements (TWR)</small></dt><dd className="num">{fmtPct(p.twr)}</dd></div>
+            <div><dt>{p.indice === 'CW8.PA' ? 'ETF Monde' : p.indice}<small>Même période</small></dt><dd className="num">{fmtPct(p.indice_perf)}</dd></div>
+            <div><dt>Rendement de ton argent, par an<small>Selon les dates de tes versements (TRI)</small></dt><dd className="num">{fmtPct(p.tri)}</dd></div>
+            <div><dt>Déjà encaissé par des ventes<small>Depuis l'ouverture</small></dt><dd className="num">{fmtSigned(p.plus_values_realisees)}</dd></div>
+            <div><dt>Frais de courtage et de compte payés<small>Depuis l'ouverture</small></dt><dd className="num">{fmtEur(p.frais)}</dd></div>
+          </dl>
+        </Repli>
+      </div>
     </>
   )
 }
 
-const LEVELS = { 'élevé': ['#dc3c3d', '!'], moyen: ['#fbb315', '~'], faible: ['#0aac23', '✓'] }
+function Note({ d }) {
+  if (!d?.lignes) return null
+  const n = d.note
+  return (
+    <section className="card">
+      <h2>Diversification</h2>
+      {n ? <>
+        <div className="mid num">{n.points}<span className="muted" style={{ fontSize: 18 }}> sur {n.sur}</span></div>
+        {n.criteres.map((c) => (
+          <div key={c.nom} className="crit"><span className="grow"><b>{c.nom}</b><small>{c.texte}</small></span>
+            <span className="dots" role="img" aria-label={`${c.points} sur ${c.sur}`}>{Array.from({ length: c.sur }, (_, i) => <i key={i} className={i < c.points ? 'on' : ''} />)}</span></div>))}
+        <details className="small"><summary>Comment la note est calculée</summary>
+          <p>Entreprises : 3 points à partir de 500, 2 à partir de 100, 1 à partir de 20.</p>
+          <p>Pays : 2 points si 5 pays pèsent chacun 2 % ou plus, 1 point à partir de 2. Un point de plus si le premier pays pèse 65 % au maximum.</p>
+          <p>Secteurs : 2 points si le premier pèse 30 % au maximum, 1 point jusqu'à 45 %.</p>
+          <p>Plus grosse entreprise : 2 points jusqu'à 5 %, 1 point jusqu'à 10 %.</p>
+          <p>Ces seuils sont ceux de Braquet : un repère, pas un conseil.</p></details>
+      </> : <p className="muted small" style={{ margin: 0 }}>Pas de note : je ne connais le contenu que de {d.couverture?.toLocaleString('fr-FR')} % de tes placements.</p>}
+    </section>
+  )
+}
+
+function Contenu({ d }) {
+  const [tout, setTout] = useState(false)
+  if (!d?.pays?.length) return null
+  const lim = (r) => (tout ? r : r.slice(0, 5))
+  return (
+    <section className="card">
+      <div className="card-title"><h2>Ce qu'il y a dans tes placements</h2><button className="link plain" onClick={() => setTout(!tout)}>{tout ? 'Réduire' : 'Tout voir'}</button></div>
+      <div className="grid3">
+        <div><h3 className="small muted">Pays</h3><BarList rows={lim(d.pays)} /></div>
+        <div><h3 className="small muted">Secteurs</h3><BarList rows={lim(d.secteurs_reels)} /></div>
+        <div><h3 className="small muted">Plus grosses entreprises</h3><BarList rows={lim(d.entreprises)} /></div>
+      </div>
+      <p className="muted small" style={{ marginBottom: 0 }}>
+        {d.sources.map((s) => `${s.nom} : ${s.indice}, ${s.source} du ${fmtDate(s.date)}`).join('. ')}{d.sources.length > 0 && '.'}
+        {d.sans_detail.length > 0 && ` Contenu inconnu, donc non compté : ${d.sans_detail.join(', ')}.`}</p>
+    </section>
+  )
+}
+
+const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
+const teinte = (v) => (v == null ? undefined : `rgba(${v >= 0 ? '91, 194, 122' : '240, 124, 116'}, ${Math.min(0.55, 0.08 + Math.abs(v) / 14)})`)
+
+function Mensuel() {
+  const { data } = useApi('/api/performance-mensuelle')
+  const [i, setI] = useState(0)
+  const a = data?.annees?.[i]
+  if (!a) return null
+  const vus = a.mois.map((v, k) => [MOIS[k], v]).filter(([, v]) => v != null)
+  return (
+    <section className="card">
+      <div className="card-title"><h2>Mois par mois</h2>
+        {data.annees.length > 1 ? <select className="select" aria-label="Année" value={i} onChange={(e) => setI(Number(e.target.value))}>{data.annees.map((x, k) => <option key={x.annee} value={k}>{x.annee}</option>)}</select> : <span>{a.annee}</span>}</div>
+      <div className="heat trois">{vus.map(([m, v]) => <div key={m} style={{ background: teinte(v) }}><span>{m}</span><b className="num">{fmtPct(v)}</b></div>)}</div>
+      <p className="muted small" style={{ marginBottom: 0 }}>{fmtPct(a.total)} en {a.annee}, hors versements.</p>
+    </section>
+  )
+}
+
+const LEVELS = { 'élevé': ['#f07c74', '!'], moyen: ['#fbb315', '~'], faible: ['#0aac23', '✓'] }
 
 function Fees() {
   const { data: f } = useApi('/api/fees')
   if (!f) return null
   if (!f.lignes.length) return (
-    <section className="card"><h2>Scanner de frais</h2>
-      <p className="muted small" style={{ margin: 0 }}>Renseigne les frais de tes supports (colonne TER_% de l'onglet Supports) et de tes enveloppes (frais_enveloppe_% dans Comptes) pour voir ce qu'ils te coûtent.</p></section>)
+    <p className="muted small" style={{ margin: 0 }}>Les frais annuels de tes placements ne sont pas connus.</p>)
   return (
-    <section className="card">
-      <div className="card-title"><h2>Scanner de frais</h2><span className="muted small">sur {fmtEur(f.capital)} de placements, sans nouveaux versements</span></div>
+    <div>
       <div className="kpis" style={{ marginBottom: 16 }}>
         <div className="kpi"><div className="muted small">Frais par an</div><div className="v num">{fmtEur(f.frais_annuels)}</div><div className="muted small">soit {fmtPct(f.taux_moyen, false)} par an</div></div>
         <div className="kpi"><div className="muted small">Coût sur {f.annees} ans</div><div className="v num">{fmtEur(f.cout_total)}</div><div className="muted small">à {fmtPct(f.rendement_suppose, false)} de rendement par an</div></div>
@@ -98,29 +169,8 @@ function Fees() {
           })}</tbody>
         </table>
       </div>
-      <p className="muted small" style={{ marginBottom: 0 }}>Repères de l'app : un support est « élevé » à partir de 0,5 % par an, une enveloppe à partir de 0,6 %.</p>
-    </section>
-  )
-}
-
-function Diversification() {
-  const { data: d } = useApi('/api/diversification')
-  if (!d || !d.lignes) return null
-  return (
-    <section className="card">
-      <div className="card-title"><h2>Diversification</h2><span className="muted small">placements cotés uniquement, {fmtEur(d.total)}</span></div>
-      <div className="kpis" style={{ marginBottom: 16 }}>
-        <div className="kpi"><div className="muted small">Lignes</div><div className="v num">{d.lignes}</div></div>
-        {d.plus_grosse_ligne && <div className="kpi"><div className="muted small">Plus grosse ligne</div><div className="v num">{d.plus_grosse_ligne.part.toLocaleString('fr-FR')} %</div><div className="muted small">{d.plus_grosse_ligne.nom}</div></div>}
-        <div className="kpi"><div className="muted small">Lignes équivalentes</div><div className="v num">{d.lignes_equivalentes?.toLocaleString('fr-FR')}</div><div className="muted small">nombre de lignes de même poids qui donnerait la même concentration</div></div>
-      </div>
-      <div className="grid3">
-        <div><h3 className="small muted">Par zone</h3><BarList rows={d.zones} /></div>
-        <div><h3 className="small muted">Par secteur</h3><BarList rows={d.secteurs} /></div>
-        <div><h3 className="small muted">Par taille</h3><BarList rows={d.tailles} /></div>
-      </div>
-      <p className="muted small" style={{ marginBottom: 0 }}>Calculé avec la zone, le secteur et la taille de chaque support (onglet Supports). Un ETF monde compte en entier dans « Monde ».</p>
-    </section>
+      <p className="muted small" style={{ marginBottom: 0 }}>Ces frais sont déjà déduits du cours, tu ne les vois pas passer. Calcul sur {fmtEur(f.capital)}, sans nouveaux versements. Repères de Braquet : « élevé » à partir de 0,5 % par an pour un fonds, 0,6 % pour un contrat.</p>
+    </div>
   )
 }
 
@@ -131,9 +181,9 @@ function Dividends() {
   const past = d.mois.filter((m) => !m.futur).map((m) => ({ mois: m.mois, montant: m.recu }))
   const next = d.mois.filter((m) => m.futur).map((m) => ({ mois: m.mois, montant: m.prevu }))
   return (
-    <section className="card">
-      <div className="card-title"><h2>Dividendes</h2><span className="muted small">12 derniers mois et 12 prochains</span></div>
-      {!has ? <p className="muted small" style={{ margin: 0 }}>Aucun dividende : saisis-les dans Opérations avec le type « dividende » et l'ISIN du titre.</p> : <>
+    <div>
+      {d.reinvestis?.length > 0 && <p style={{ marginTop: 0 }}>{d.reinvestis.join(' et ')} {d.reinvestis.length > 1 ? 'réinvestissent' : 'réinvestit'} les dividendes automatiquement : rien n'arrive sur ton compte, c'est déjà compté dans {d.reinvestis.length > 1 ? 'leur' : 'son'} cours.</p>}
+      {!has && d.reinvestis?.length > 0 && d.reinvestis.length === d.titres_detenus ? null : !has ? <p className="muted small" style={{ margin: 0 }}>Aucun dividende reçu pour le moment.</p> : <>
         <div className="kpis" style={{ marginBottom: 16 }}>
           <div className="kpi"><div className="muted small">Reçus sur 12 mois</div><div className="v num">{fmtEur(d.recu_12m)}</div><div className="muted small">{fmtEur(d.recu_total)} depuis le début</div></div>
           <div className="kpi"><div className="muted small">Attendus sur 12 mois</div><div className="v num">{fmtEur(d.a_venir_12m)}</div><div className="muted small">soit {fmtEur(d.par_mois)} par mois</div></div>
@@ -160,16 +210,24 @@ function Dividends() {
           </div>
         </div>
       </>}
-    </section>
+    </div>
   )
 }
 
 function Taxes() {
-  const { data: t } = useApi('/api/taxes')
+  const { data: t, reload } = useApi('/api/taxes')
+  const [err, setErr] = useState(null)
+  const ouvrir = async (id, date) => { if (!date) return; setErr(null); try { await post('/api/ouverture', { id_compte: id, date }); reload() } catch (e) { setErr(e) } }
   if (!t || !t.comptes.length) return null
   return (
-    <section className="card">
-      <div className="card-title"><h2>Fiscalité latente</h2><span className="muted small">si tu vendais tout aujourd'hui</span></div>
+    <div>
+      <ErrorBox error={err} />
+      {!DEMO && t.comptes.filter((c) => c.type === 'PEA' && c.note === "Date d'ouverture inconnue").map((c) => (
+        <form key={c.id} className="row ask" onSubmit={(e) => { e.preventDefault(); ouvrir(c.id, e.target.elements.date.value) }}>
+          <label htmlFor={`ouv-${c.id}`}>{c.compte} : quand l'as-tu ouvert ? Après 5 ans, l'impôt baisse.</label>
+          <input id={`ouv-${c.id}`} name="date" type="date" required className="input" style={{ width: 'auto' }} max={new Date().toLocaleDateString('sv')} />
+          <button className="btn primary">Enregistrer</button>
+        </form>))}
       <div className="kpis" style={{ marginBottom: 16 }}>
         <div className="kpi"><div className="muted small">Impôt estimé</div><div className="v num">{fmtEur(t.impot)}</div><div className="muted small">{t.taux_moyen != null ? `${fmtPct(t.taux_moyen, false)} de la valeur` : ' '}</div></div>
         <div className="kpi"><div className="muted small">Net après impôt</div><div className="v num">{fmtEur(t.net)}</div><div className="muted small">sur {fmtEur(t.valeur)} brut</div></div>
@@ -177,7 +235,7 @@ function Taxes() {
       <div className="table-wrap">
         <table className="data">
           <thead><tr><th>Compte</th><th className="hide-sm">Régime</th><th className="r">Plus-value</th><th className="r">Impôt</th></tr></thead>
-          <tbody>{t.comptes.map((r) => (
+          <tbody>{t.comptes.filter((r) => r.type !== 'Compte courant').map((r) => (
             <tr key={r.id}>
               <td><Link to={`/compte/${encodeURIComponent(r.id)}`} style={{ fontWeight: 600 }}>{r.compte}</Link>
                 <div className="muted small sm-only">{r.regime}</div>{r.note && <div className="muted small">{r.note}</div>}</td>
@@ -188,7 +246,7 @@ function Taxes() {
         </table>
       </div>
       <p className="muted small" style={{ marginBottom: 0 }}>Taux 2026 : flat tax 31,4 %, prélèvements sociaux 18,6 % (17,2 % pour l'assurance-vie). Estimation pour une personne seule, sans option pour le barème ni moins-values reportées. Plus-value = valeur moins versements nets.</p>
-    </section>
+    </div>
   )
 }
 
@@ -202,15 +260,16 @@ function Rebalance() {
     const t = setTimeout(() => setQuery(`?versement=${versement}`), 350)
     return () => clearTimeout(t)
   }, [versement])
-  const { data: r } = useApi('/api/rebalance' + query)
+  const { data: r, reload } = useApi('/api/rebalance' + query)
+  const [edit, setEdit] = useState(false)
   if (!r) return null
   if (!r.cible_definie) return (
-    <section className="card"><h2>Rééquilibrage</h2>
-      <p className="muted small" style={{ margin: 0 }}>Indique la part visée pour chaque classe d'actifs dans l'onglet Allocation_cible de ton Excel (par exemple Actions 60 %, Livrets 20 %). L'app te dira où placer ton prochain versement.</p></section>)
+    DEMO ? <p className="muted small" style={{ margin: 0 }}>Aucune répartition visée.</p> : <Cible r={r} done={reload} />)
+  if (edit) return <Cible r={r} done={() => { setEdit(false); reload() }} />
   const v = versement ?? r.versement
   return (
-    <section className="card">
-      <div className="card-title"><h2>Rééquilibrage</h2><span className="muted small">écart maximal à la cible : {pct1(r.ecart_max)}</span></div>
+    <div>
+      <div className="card-title"><span className="muted small">Écart le plus grand avec ton choix : {pct1(r.ecart_max)}</span>{!DEMO && <button className="btn" onClick={() => setEdit(true)}>Modifier</button>}</div>
       <div className="slider-row">
         <label htmlFor="rb-v" className="small">Versement à répartir</label>
         <Range id="rb-v" k="reequilibrage" value={v} onChange={(e) => setVersement(Number(e.target.value))} />
@@ -231,6 +290,29 @@ function Rebalance() {
       </div>
       {r.note && <p className="small" style={{ color: 'var(--warning)' }}>{r.note}</p>}
       <p className="muted small" style={{ marginBottom: 0 }}>Barre : part actuelle. Trait vertical : ta cible. Le versement va d'abord aux classes sous leur cible, sans rien vendre.</p>
-    </section>
+    </div>
+  )
+}
+
+const CLASSES = ['Actions', 'Obligations', 'Livrets', 'Liquidités', 'Immobilier']
+
+function Cible({ r, done }) {
+  const noms = [...new Set([...r.lignes.map((l) => l.classe), ...CLASSES])]
+  const [v, setV] = useState(() => Object.fromEntries(noms.map((n) => [n, r.lignes.find((l) => l.classe === n)?.cible ?? ''])))
+  const [err, setErr] = useState(null)
+  const tot = noms.reduce((s, n) => s + (Number(String(v[n]).replace(',', '.')) || 0), 0)
+  const save = async (e) => {
+    e.preventDefault(); setErr(null)
+    try { await post('/api/cible', { parts: Object.fromEntries(noms.map((n) => [n, Number(String(v[n]).replace(',', '.')) || 0])) }); done() } catch (x) { setErr(x) }
+  }
+  return (
+    <form onSubmit={save}>
+      <p style={{ marginTop: 0 }}>Choisis la part que tu veux pour chaque type de placement. Braquet te dira ensuite où mettre ton prochain versement, sans rien vendre.</p>
+      {noms.map((n) => (
+        <div key={n} className="spread cible"><label htmlFor={`c-${n}`}>{n} <span className="muted small">aujourd'hui {pct1(r.lignes.find((l) => l.classe === n)?.part ?? 0)}</span></label>
+          <span className="row" style={{ gap: 6 }}><input id={`c-${n}`} className="input num" inputMode="decimal" style={{ width: 76, textAlign: 'right' }} value={v[n]} placeholder="0" onChange={(e) => setV({ ...v, [n]: e.target.value })} /> %</span></div>))}
+      <div className="row" style={{ marginTop: 12 }}><button className="btn primary" disabled={Math.abs(tot - 100) > 0.5}>Enregistrer</button><span className="num muted">Total : {tot.toLocaleString('fr-FR')} % sur 100</span></div>
+      <ErrorBox error={err} />
+    </form>
   )
 }

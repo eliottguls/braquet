@@ -33,7 +33,7 @@ export default function Import() {
 
   return (
     <>
-      <div className="topbar"><h1>Import Excel</h1>
+      <div className="topbar"><h1>Fichiers et téléphone</h1>
         <div className="row"><a className="btn" href={DEMO ? `${BASE}modele-vierge.xlsx` : '/api/template'}>Télécharger le modèle vierge</a>
           <button className="btn" onClick={prices} disabled={busy}>Mettre à jour les cours</button></div></div>
       <div className="stack">

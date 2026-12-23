@@ -4,5 +4,6 @@ import react from '@vitejs/plugin-react'
 export default defineConfig({
   base: process.env.VITE_BASE || '/',
   plugins: [react()],
+  build: { rollupOptions: { output: { manualChunks: { react: ['react', 'react-dom', 'react-router-dom'], graphiques: ['recharts'] } } } },
   server: { port: 5173, proxy: { '/api': 'http://127.0.0.1:8765' } },
 })

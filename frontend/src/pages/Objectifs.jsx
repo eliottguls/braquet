@@ -1,141 +1,177 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { useApi, useApp, fmtEur, fmtPct, fmtDate, untilLabel, colorOf, DEMO, SLIDERS } from '../lib.js'
-import { Empty, ErrorBox, Status, Ticks, IconDot } from '../components/ui.jsx'
+import { api, useApi, useApp, fmtEur, fmtPct, fmtDate, untilLabel, colorOf, DEMO, SLIDERS } from '../lib.js'
+import { Empty, ErrorBox, Repli, Skeleton, Status, Ticks } from '../components/ui.jsx'
 import { GoalChart, FanChart } from '../components/charts.jsx'
 
+const nombre = (v) => Number(String(v).replace(/\s/g, '').replace(',', '.')) || 0
+
 export default function Objectifs() {
-  const { status } = useApp()
-  const { data, error } = useApi('/api/goals')
-  const [open, setOpen] = useState(null)
-  if (status && !status.donnees) return <><div className="topbar"><h1>Objectifs</h1></div><Empty /></>
-  const goals = data?.objectifs || []
-  const dated = goals.filter((g) => g.date_cible)
-  const y0 = new Date().getFullYear()
-  const y1 = Math.max(y0 + 1, ...dated.map((g) => +g.date_cible.slice(0, 4)))
-  const pos = (iso) => ((new Date(iso) - new Date(`${y0}-01-01`)) / (new Date(`${y1 + 1}-01-01`) - new Date(`${y0}-01-01`))) * 100
-  const years = []
-  const step = Math.max(1, Math.ceil((y1 - y0 + 1) / 8))
-  for (let y = y0; y <= y1 + 1; y += step) years.push(y)
+  const { status, bump } = useApp()
+  const { data, error, reload } = useApi('/api/goals')
+  const [form, setForm] = useState(null) // null, 'nouveau' ou un projet
+  if (status && !status.donnees) return <><div className="topbar"><h1>Projets</h1></div><Empty /></>
+  if (!data) return <><div className="topbar"><h1>Projets</h1></div>{error ? <ErrorBox error={error} /> : <Skeleton hero />}</>
+  const goals = data.objectifs
+  const fini = () => { setForm(null); reload(); bump() }
+  const trop = data.reserve > data.disponible + 1
+  const charge = data.epargne_habituelle != null && data.versements > data.epargne_habituelle + 1
   return (
     <>
-      <div className="topbar"><h1>Objectifs</h1><span className="muted small">Calculés sur la valeur actuelle des comptes de chaque poche</span></div>
-      <ErrorBox error={error} />
-      {dated.length > 0 && (
-        <section className="card" style={{ marginBottom: 16 }}>
-          <div className="timeline" aria-label="Frise des objectifs">
-            <div className="line" />
-            {years.map((y) => <span key={y} className="year" style={{ left: `${pos(`${y}-01-01`)}%` }}>{y}</span>)}
-            {dated.map((g) => (
-              <span key={g.poche} className="mark" style={{ left: `${pos(g.date_cible)}%` }} title={`${g.nom} : ${fmtDate(g.date_cible)}`}>
-                <IconDot label={g.nom} color={colorOf('poche', g.poche)} />
-              </span>
-            ))}
-          </div>
-        </section>
-      )}
-      <div className="grid2">
-        {goals.map((g) => (
-          <button key={g.poche} className="card" style={{ textAlign: 'left', cursor: 'pointer', borderColor: open === g.poche ? 'var(--accent)' : undefined }}
-            aria-expanded={open === g.poche} onClick={() => setOpen(open === g.poche ? null : g.poche)}>
-            <div className="spread">
-              <span className="row"><IconDot label={g.nom} color={colorOf('poche', g.poche)} />
-                <span><strong>{g.nom}</strong><div className="muted small">{g.date_cible ? untilLabel(g.date_cible) : 'Sans date'} · poche {g.poche}</div></span></span>
-              <Status statut={g.statut} />
-            </div>
-            <Ticks pct={g.progression} />
-            <div className="spread small"><span className="num">{fmtEur(g.actuel)}</span><span className="muted num">{fmtEur(g.cible)}</span></div>
-            {g.mois_couverts != null && <div className="small muted" style={{ marginTop: 6 }}>{g.mois_couverts.toLocaleString('fr-FR')} mois de dépenses couverts sur {g.mois_vises} visés</div>}
-          </button>
-        ))}
-      </div>
-      {open && <Detail g={goals.find((x) => x.poche === open)} />}
-      <Independance />
+      <div className="topbar"><h1>Projets</h1><Link to="/bilan" className="btn">Bilan du mois</Link></div>
+      <Avenir />
+      <section style={{ marginTop: 36 }}>
+        <div className="card-title keep"><h2 className="titre">Tes projets</h2>{!DEMO && form !== 'nouveau' && goals.length > 0 && <button className="btn" onClick={() => setForm('nouveau')}>Ajouter un projet</button>}</div>
+        {form === 'nouveau' && <Formulaire comptes={data.comptes} done={fini} cancel={() => setForm(null)} />}
+        {goals.length === 0 && form !== 'nouveau' && (
+          <div className="card empty"><h2>Aucun projet pour le moment</h2>
+            <p className="muted">Une voiture, un voyage, une réserve en cas de coup dur : donne un montant et une date, Braquet te dit combien mettre de côté chaque mois.</p>
+            {!DEMO && <button className="btn primary" onClick={() => setForm('nouveau')}>Créer mon premier projet</button>}</div>)}
+        {trop && <div className="alert" style={{ marginBottom: 12 }}>Tu as réservé {fmtEur(data.reserve)} pour tes projets, mais tu n'as que {fmtEur(data.disponible)} sur tes comptes courants et livrets.</div>}
+        {charge && <div className="alert" style={{ marginBottom: 12 }}>Tes projets demandent {fmtEur(data.versements)} par mois. En moyenne, tu mets de côté {fmtEur(data.epargne_habituelle)} par mois.</div>}
+        <div className="stack">
+          {goals.map((g) => form?.id && form.id === g.app?.id
+            ? <Formulaire key={g.poche} p={g.app} comptes={data.comptes} done={fini} cancel={() => setForm(null)} />
+            : <Projet key={g.poche} g={g} edit={g.app && !DEMO ? () => setForm(g.app) : null} />)}
+        </div>
+      </section>
     </>
   )
 }
 
-function Detail({ g }) {
-  if (!g) return null
-  const late = g.statut === 'En retard'
+function phrase(g) {
+  if (g.cible == null) return "Ajoute un montant visé pour suivre l'avancée."
+  if (g.statut === 'Atteint') return 'Objectif atteint, bravo.'
+  const reste = `Il manque ${fmtEur(g.cible - g.actuel)}.`
+  if (g.date_cible && g.versement_necessaire != null) {
+    if (g.statut === 'En retard') return `${reste} Il faudrait mettre ${fmtEur(Math.ceil(g.versement_necessaire))} par mois${g.versement_prevu > 0 ? `, tu prévois ${fmtEur(g.versement_prevu)}` : ''}.`
+    return `${reste} Avec ${fmtEur(g.versement_prevu)} par mois, tu y seras à temps.`
+  }
+  if (g.date_estimee) return `${reste} À ce rythme, tu y seras en ${fmtDate(g.date_estimee, { month: 'long', year: 'numeric' })}.`
+  return `${reste} Ajoute un montant par mois pour estimer la date.`
+}
+
+function Projet({ g, edit }) {
+  const [open, setOpen] = useState(false)
   return (
-    <section className="card" style={{ marginTop: 16 }}>
-      <div className="card-title"><h2>{g.nom}</h2><Status statut={g.statut} /></div>
-      <div className="kpis" style={{ marginBottom: 16 }}>
-        <div className="kpi"><div className="muted small">Progression</div><div className="v num">{g.progression != null ? `${g.progression.toLocaleString('fr-FR')} %` : '—'}</div></div>
-        <div className="kpi"><div className="muted small">Versement prévu</div><div className="v num">{fmtEur(g.versement_prevu)}/mois</div></div>
-        <div className="kpi"><div className="muted small">Versement nécessaire</div><div className="v num">{g.versement_necessaire != null ? `${fmtEur(g.versement_necessaire)}/mois` : '—'}</div></div>
-        <div className="kpi"><div className="muted small">Rendement visé / nécessaire</div><div className="v num">{fmtPct(g.rendement_vise, false)} / {g.rendement_necessaire == null ? '—' : g.rendement_necessaire <= 0 ? 'aucun' : fmtPct(g.rendement_necessaire, false)}</div></div>
-        <div className="kpi"><div className="muted small">Objectif atteint vers</div><div className="v num">{g.date_estimee ? fmtDate(g.date_estimee, { month: 'long', year: 'numeric' }) : '—'}</div></div>
-      </div>
-      <GoalChart history={g.historique} projection={g.projection} target={g.cible} />
-      {late && (
-        <div className="alert" style={{ marginTop: 16 }}>
-          <strong>Pour revenir dans les temps</strong>, au choix :
-          <ul style={{ margin: '6px 0 0', paddingLeft: 18 }}>
-            {g.versement_necessaire != null && <li>verser {fmtEur(g.versement_necessaire)} par mois au lieu de {fmtEur(g.versement_prevu)} ;</li>}
-            {g.date_estimee && <li>repousser la date cible à {fmtDate(g.date_estimee, { month: 'long', year: 'numeric' })} ;</li>}
-            {g.cible_atteignable != null && <li>ramener la cible à {fmtEur(g.cible_atteignable)} ;</li>}
-            <li>rattacher un autre compte à la poche {g.poche} dans l'onglet Comptes.</li>
-          </ul>
-        </div>
-      )}
-      <div className="grid2" style={{ marginTop: 16 }}>
-        <div><h3 className="small muted">Comptes de la poche</h3>
-          {g.comptes.length ? g.comptes.map((c) => <div key={c.id} className="spread small" style={{ padding: '4px 0' }}><Link to={`/compte/${encodeURIComponent(c.id)}`}>{c.nom}</Link><span className="num">{fmtEur(c.valeur)}</span></div>)
-            : <div className="small muted">Aucun compte rattaché à cette poche.</div>}
-        </div>
-        <div><h3 className="small muted">Règle de gestion</h3><p className="small" style={{ margin: 0 }}>{g.regle_de_gestion || '—'}</p>
-          {g.supports_adaptes && <p className="small muted">Supports adaptés : {g.supports_adaptes}</p>}</div>
-      </div>
+    <section className="card">
+      <div className="spread"><span className="grow"><b className="projet-nom"><i style={{ background: colorOf('poche', g.poche) }} />{g.nom}</b><small>{g.date_cible ? `${fmtDate(g.date_cible)}, ${untilLabel(g.date_cible).toLowerCase()}` : 'Sans date'}</small></span><Status statut={g.statut} /></div>
+      <Ticks pct={g.progression} />
+      <div className="spread"><b className="num">{fmtEur(g.actuel)}</b><span className="muted num">{g.cible != null ? `sur ${fmtEur(g.cible)}, ${Math.round(g.progression)} %` : ''}</span></div>
+      <p style={{ margin: '10px 0 4px' }}>{phrase(g)}</p>
+      {g.mois_couverts != null && <p className="muted small" style={{ margin: 0 }}>{g.mois_couverts.toLocaleString('fr-FR')} mois de dépenses couverts{g.mois_vises ? ` sur ${g.mois_vises} visés` : ''}.</p>}
+      <div className="row"><button className="class-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Masquer le détail' : 'Voir le détail'}</button>{edit && <button className="class-btn" onClick={edit}>Modifier</button>}</div>
+      {open && <div style={{ marginTop: 10 }}>
+        <GoalChart history={g.historique} projection={g.projection} target={g.cible} />
+        {g.statut === 'En retard' && <><h3 className="small muted">Pour y arriver, au choix</h3><ul className="choix">
+          {g.versement_necessaire != null && <li>mettre {fmtEur(Math.ceil(g.versement_necessaire))} par mois</li>}
+          {g.date_estimee && <li>viser {fmtDate(g.date_estimee, { month: 'long', year: 'numeric' })}</li>}
+          {g.cible_atteignable > 0 && <li>réduire le montant à {fmtEur(g.cible_atteignable)}</li>}</ul></>}
+        <p className="muted small">{g.comptes.length ? `Suivi avec ${g.comptes.map((c) => c.nom).join(', ')}.` : g.app ? 'Suivi avec le montant que tu as réservé : pense à le mettre à jour.' : ''} {g.rendement_vise > 0 ? `Calcul avec ${fmtPct(g.rendement_vise, false)} de rendement par an, qui n'est pas garanti.` : 'Calcul sans aucun rendement.'}</p>
+        {g.regle_de_gestion && <p className="small">{g.regle_de_gestion}</p>}
+      </div>}
     </section>
   )
 }
 
-export function Range({ id, k, value, onChange }) {
+function Formulaire({ p, comptes, done, cancel }) {
+  const [v, setV] = useState({ nom: p?.nom || '', cible: p?.cible ?? '', date: p?.date || '', versement: p?.versement || '', reserve: p?.reserve || '', suivi: p?.comptes?.length ? 'comptes' : 'reserve', comptes: p?.comptes || [] })
+  const [err, setErr] = useState(null)
+  const [suppr, setSuppr] = useState(false)
+  const set = (k) => (e) => setV({ ...v, [k]: e.target.value })
+  const save = async (e) => {
+    e.preventDefault(); setErr(null)
+    const body = { id: p?.id, nom: v.nom, cible: nombre(v.cible), date: v.date || null, versement: nombre(v.versement), reserve: v.suivi === 'reserve' ? nombre(v.reserve) : 0, comptes: v.suivi === 'comptes' ? v.comptes : [] }
+    try { await api('/api/projets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); done() } catch (x) { setErr(x) }
+  }
+  const retirer = async () => { try { await api(`/api/projets/${p.id}`, { method: 'DELETE' }); done() } catch (x) { setErr(x) } }
+  const demain = new Date(Date.now() + 864e5).toLocaleDateString('sv')
+  return (
+    <form className="card projet-form" onSubmit={save}>
+      <h2>{p ? 'Modifier le projet' : 'Nouveau projet'}</h2>
+      <div className="champs">
+        <label>Nom<input className="input" required maxLength={60} value={v.nom} onChange={set('nom')} /></label>
+        <label>Montant visé, en euros<input className="input num" required inputMode="decimal" value={v.cible} onChange={set('cible')} /></label>
+        <label>Pour quand (facultatif)<input className="input" type="date" min={demain} value={v.date} onChange={set('date')} /></label>
+        <label>Mis de côté par mois, en euros<input className="input num" inputMode="decimal" value={v.versement} onChange={set('versement')} /></label>
+      </div>
+      <fieldset><legend>Ce que tu as déjà</legend>
+        <label className="radio"><input type="radio" name="suivi" checked={v.suivi === 'reserve'} onChange={() => setV({ ...v, suivi: 'reserve' })} />Un montant que je réserve</label>
+        {v.suivi === 'reserve' && <input className="input num" inputMode="decimal" aria-label="Montant réservé, en euros" placeholder="0 €" value={v.reserve} onChange={set('reserve')} />}
+        <label className="radio"><input type="radio" name="suivi" checked={v.suivi === 'comptes'} onChange={() => setV({ ...v, suivi: 'comptes' })} />Tout l'argent d'un compte</label>
+        {v.suivi === 'comptes' && comptes.map((c) => <label key={c.id} className="radio sous"><input type="checkbox" checked={v.comptes.includes(c.id)} onChange={(e) => setV({ ...v, comptes: e.target.checked ? [...v.comptes, c.id] : v.comptes.filter((x) => x !== c.id) })} />{c.nom} ({fmtEur(c.valeur)})</label>)}
+      </fieldset>
+      <ErrorBox error={err} />
+      <div className="row"><button className="btn primary" disabled={v.suivi === 'comptes' && !v.comptes.length}>{p ? 'Enregistrer' : 'Créer le projet'}</button><button type="button" className="btn" onClick={cancel}>Annuler</button>
+        {p && (suppr ? <button type="button" className="btn danger" onClick={retirer}>Oui, supprimer « {p.nom} »</button> : <button type="button" className="class-btn" onClick={() => setSuppr(true)}>Supprimer</button>)}</div>
+    </form>
+  )
+}
+
+export function Range({ id, k, value, onChange, max: limite }) {
   const [min, max, step] = SLIDERS[k]
-  return <input id={id} type="range" min={min} max={max} step={step} value={Math.min(max, Math.max(min, value))} onChange={onChange} />
+  const m = limite != null ? Math.min(max, limite) : max
+  return <input id={id} type="range" min={min} max={m} step={step} value={Math.min(m, Math.max(min, value))} onChange={onChange} />
 }
 
-function Independance() {
-  const [form, setForm] = useState(null)
+function Avenir() {
+  const [ans, setAns] = useState(10)
+  const [f, setF] = useState(null)
   const [query, setQuery] = useState('')
-  const { data: sim } = useApi(`/api/simulation${query}`)
+  const { data: s, error } = useApi('/api/projection' + query)
   useEffect(() => {
-    if (sim && !form) setForm({ versement: sim.versement, rendement: sim.rendement, volatilite: sim.volatilite })
-  }, [sim, form])
-  useEffect(() => {
-    if (!form) return
-    const t = setTimeout(() => setQuery(`?versement=${form.versement}&rendement=${form.rendement}&volatilite=${form.volatilite}`), 350)
+    if (!f) return
+    const t = setTimeout(() => setQuery(`?epargne=${f.epargne}&place=${Math.min(f.place, f.epargne)}&rendement=${f.rendement}`), 300)
     return () => clearTimeout(t)
-  }, [form])
-  if (!sim) return null
-  const f = form || sim
-  const set = (k) => (e) => setForm({ ...f, [k]: Number(e.target.value) })
-  const p = sim.proba_10_20_30
+  }, [f])
+  if (!s) return error ? <ErrorBox error={error} /> : <Skeleton hero />
+  const v = f || { epargne: s.epargne, place: s.place, rendement: s.rendement }
+  const set = (k) => (e) => setF({ ...v, [k]: Number(e.target.value) })
+  const fin = s.serie[ans], h = s.habitudes
   return (
-    <section className="card" style={{ marginTop: 16 }}>
-      <div className="card-title"><h2>Indépendance financière</h2><span className="muted small">{sim.scenarios.toLocaleString('fr-FR')} scénarios de marché simulés</span></div>
-      <div className="kpis" style={{ marginBottom: 16 }}>
-        <div className="kpi"><div className="muted small">Capital visé</div><div className="v num">{sim.cible != null ? fmtEur(sim.cible) : '—'}</div>
-          <div className="muted small">{sim.depenses_mensuelles != null ? `${fmtEur(sim.depenses_mensuelles)}/mois de dépenses ÷ ${fmtPct(sim.taux_retrait, false)}` : 'renseigne depenses_mensuelles'}</div></div>
-        <div className="kpi"><div className="muted small">Atteint vers</div><div className="v num">{sim.date_mediane || 'au-delà de ' + (new Date().getFullYear() + sim.annees)}</div><div className="muted small">une fois sur deux</div></div>
-        <div className="kpi"><div className="muted small">Probabilité</div><div className="v num">{p['20'] != null ? `${Math.round(p['20'])} %` : '—'}</div><div className="muted small">dans 20 ans ({p['10'] != null ? Math.round(p['10']) : '—'} % à 10 ans, {p['30'] != null ? Math.round(p['30']) : '—'} % à 30 ans)</div></div>
-        <div className="kpi"><div className="muted small">Capital de départ</div><div className="v num">{fmtEur(sim.capital_depart)}</div><div className="muted small">patrimoine brut hors immobilier</div></div>
+    <>
+      <div className="home">
+        <section className="home-main" aria-label="Ton patrimoine plus tard">
+          <div className="muted">Dans {ans} ans, tu pourrais avoir environ</div>
+          <div className="big num">{fmtEur(Math.round(fin.p50 / 100) * 100)}</div>
+          <div className="change">entre {fmtEur(Math.round(fin.p10 / 100) * 100)} et {fmtEur(Math.round(fin.p90 / 100) * 100)} dans 8 cas sur 10</div>
+          <dl className="origin">
+            <div><dt>Tu as déjà</dt><dd className="num">{fmtEur(s.depart)}</dd></div>
+            <div><dt>Tu ajouterais</dt><dd className="num">{fmtEur(fin.verse - s.depart)}</dd></div>
+            <div><dt>{fin.p50 >= fin.verse ? 'Gain estimé' : "Perdu avec l'inflation"}</dt><dd className="num">{fmtEur(Math.abs(fin.p50 - fin.verse))}</dd></div>
+          </dl>
+          <FanChart data={s.serie.slice(0, ans + 1)} />
+          <div className="chips" role="group" aria-label="Horizon" style={{ marginTop: 12 }}>{[5, 10, 20, 30].map((n) => <button key={n} className={'chip' + (ans === n ? ' on' : '')} aria-pressed={ans === n} onClick={() => setAns(n)}>{n} ans</button>)}</div>
+        </section>
+        <aside className="home-side">
+          <section className="card">
+            <h2>Et si tu changeais ?</h2>
+            {!DEMO && <>
+              <Curseur id="p-e" label="Mis de côté par mois" v={fmtEur(v.epargne)}><Range id="p-e" k="epargne" value={v.epargne} onChange={set('epargne')} /></Curseur>
+              <Curseur id="p-p" label="Dont placé en Bourse" v={fmtEur(Math.min(v.place, v.epargne))}><Range id="p-p" k="place" value={v.place} max={v.epargne} onChange={set('place')} /></Curseur>
+              <Curseur id="p-r" label="Rendement de la Bourse, par an" v={fmtPct(v.rendement, false)}><Range id="p-r" k="rendement" value={v.rendement} onChange={set('rendement')} /></Curseur></>}
+            <p className="muted small">{h.epargne != null ? `Ta moyenne sur ${s.mois_observes} mois complets : ${fmtEur(h.epargne)} mis de côté par mois, dont ${fmtEur(h.place || 0)} en Bourse. Les gros achats ponctuels sont compris.` : "Pas encore assez d'historique pour connaître tes habitudes."}</p>
+            {f && <button className="link plain" onClick={() => { setF(null); setQuery('') }}>Revenir à ma moyenne</button>}
+          </section>
+          {s.compte_courant > 0 && <section className="card"><h2>Argent qui dort</h2><div className="mid num">{fmtEur(s.compte_courant)}</div><small>sur tes comptes courants, sans rien rapporter. Avec {fmtPct(s.inflation, false)} d'inflation, cette somme perd environ {fmtEur(s.compte_courant * s.inflation / 100)} de pouvoir d'achat par an.</small></section>}
+        </aside>
       </div>
-      <FanChart data={sim.serie} target={sim.cible} />
-      <div style={{ marginTop: 16 }}>
-        <div className="slider-row"><label htmlFor="s-v" className="small">Versement mensuel</label>
-          <Range id="s-v" k="versement" value={f.versement} onChange={set('versement')} /><span className="num small r">{fmtEur(f.versement)}</span></div>
-        <div className="slider-row"><label htmlFor="s-r" className="small">Rendement annuel</label>
-          <Range id="s-r" k="rendement" value={f.rendement} onChange={set('rendement')} /><span className="num small">{fmtPct(f.rendement, false)}</span></div>
-        <div className="slider-row"><label htmlFor="s-s" className="small">Volatilité annuelle</label>
-          <Range id="s-s" k="volatilite" value={f.volatilite} onChange={set('volatilite')} /><span className="num small">{fmtPct(f.volatilite, false)}</span></div>
+      <div className="stack" style={{ marginTop: 24 }}>
+        <Repli titre="Vivre de ton épargne" texte="Combien il faudrait pour ne plus dépendre d'un salaire">
+          {s.cible == null ? <p className="muted" style={{ margin: 0 }}>Il me faut au moins 3 mois complets de dépenses pour l'estimer.</p> : <>
+            <p style={{ marginTop: 0 }}>Tu dépenses environ {fmtEur(s.depenses_mensuelles)} par mois. En retirant {fmtPct(s.taux_retrait, false)} de ton patrimoine par an, il te faudrait <b className="num">{fmtEur(s.cible)}</b>.</p>
+            <p>{s.annee_cible ? <>Avec les réglages ci-dessus, tu y arriverais vers <b>{s.annee_cible}</b>, une fois sur deux.</> : 'Avec les réglages ci-dessus, 30 ans ne suffisent pas.'}</p>
+            <FanChart data={s.serie} target={s.cible} />
+            <p className="muted small" style={{ marginBottom: 0 }}>Retirer 4 % par an est une règle courante, pas une garantie. Tes dépenses peuvent beaucoup changer, par exemple avec un loyer.</p></>}
+        </Repli>
+        <Repli titre="Comment c'est calculé" texte="Les hypothèses de cette projection">
+          <p style={{ margin: 0 }}>Montants en euros d'aujourd'hui : {fmtPct(s.inflation, false)} d'inflation par an est déjà retiré. Seul l'argent placé ({fmtEur(s.en_bourse)}) suit la Bourse, avec des hausses et des baisses tirées au hasard dans {s.scenarios.toLocaleString('fr-FR')} scénarios. Tes comptes courants ne rapportent rien et tes livrets suivent les prix. Une projection n'est ni une promesse, ni un conseil.</p>
+        </Repli>
       </div>
-      <p className="muted small" style={{ marginBottom: 0 }}>
-        Montants en euros d'aujourd'hui (inflation de {fmtPct(sim.inflation, false)} déduite). Une projection n'est pas une garantie.
-        {DEMO ? ' Dans la démo en ligne, les curseurs avancent par paliers : les résultats y sont calculés à l\'avance.' : ' Les valeurs par défaut viennent des Objectifs et des Hypothèses de ton Excel.'}
-      </p>
-    </section>
+    </>
   )
+}
+
+function Curseur({ id, label, v, children }) {
+  return <div className="curseur"><div className="spread"><label htmlFor={id}>{label}</label><b className="num">{v}</b></div>{children}</div>
 }
