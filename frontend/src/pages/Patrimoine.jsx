@@ -75,20 +75,20 @@ function Positions() {
             <div className="table-wrap" style={{ marginTop: 12 }}>
               <table className="data">
                 <thead><tr>
-                  <th>Nom</th><th>Comptes</th><th className="r">Quantité</th><th className="r">PRU</th><th className="r">Prix actuel</th>
-                  <th className="r">Valeur</th><th className="r">Plus-value depuis l'achat</th><th className="r">Cours {periodLong(period)}</th>
+                  <th>Nom</th><th className="hide-sm">Comptes</th><th className="r hide-sm">Quantité</th><th className="r hide-sm">PRU</th><th className="r hide-sm">Prix actuel</th>
+                  <th className="r">Valeur</th><th className="r"><span className="lbl-long">Plus-value depuis l'achat</span><span className="lbl-short">Plus-value</span></th><th className="r hide-sm">Cours {periodLong(period)}</th>
                 </tr></thead>
                 <tbody>
                   {g.positions.map((p) => (
                     <tr key={p.isin}>
                       <td><div style={{ fontWeight: 600 }}>{p.nom}</div><div className="muted small">{p.ticker || p.isin}</div></td>
-                      <td className="small">{p.comptes.map((c) => <Link key={c.id} to={`/compte/${encodeURIComponent(c.id)}`} className="pill flat" style={{ marginRight: 4 }}>{c.nom}</Link>)}</td>
-                      <td className="r">{fmtNum(p.quantite)}</td>
-                      <td className="r">{fmtEur(p.pru, 2)}</td>
-                      <td className="r" title={`Source : ${p.source_prix}`}>{fmtEur(p.prix_actuel, 2)}</td>
+                      <td className="small hide-sm">{p.comptes.map((c) => <Link key={c.id} to={`/compte/${encodeURIComponent(c.id)}`} className="pill flat" style={{ marginRight: 4 }}>{c.nom}</Link>)}</td>
+                      <td className="r hide-sm">{fmtNum(p.quantite)}</td>
+                      <td className="r hide-sm">{fmtEur(p.pru, 2)}</td>
+                      <td className="r hide-sm" title={`Source : ${p.source_prix}`}>{fmtEur(p.prix_actuel, 2)}</td>
                       <td className="r" style={{ fontWeight: 600 }}>{fmtEur(p.valeur)}</td>
                       <td className="r"><Delta value={p.plus_value} pct={p.plus_value_pct} /></td>
-                      <td className="r">{fmtPct(p.variation_periode_pct)}</td>
+                      <td className="r hide-sm">{fmtPct(p.variation_periode_pct)}</td>
                     </tr>
                   ))}
                 </tbody>

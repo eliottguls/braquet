@@ -56,20 +56,20 @@ function PositionsTable({ a }) {
   return (
     <section className="card table-wrap">
       <table className="data">
-        <thead><tr><th>Nom</th><th className="r">Quantité</th><th className="r">PRU</th><th className="r">Prix de revient</th><th className="r">Prix actuel</th><th className="r">Valeur</th><th className="r">Plus-value</th></tr></thead>
+        <thead><tr><th>Nom</th><th className="r hide-sm">Quantité</th><th className="r hide-sm">PRU</th><th className="r hide-sm">Prix de revient</th><th className="r hide-sm">Prix actuel</th><th className="r">Valeur</th><th className="r">Plus-value</th></tr></thead>
         <tbody>
           {a.positions.map((p) => (
             <tr key={p.isin}>
               <td><div style={{ fontWeight: 600 }}>{p.nom}</div><div className="muted small">{p.isin}{p.ter != null ? ` · frais ${fmtPct(p.ter * 100, false)}/an` : ''}</div></td>
-              <td className="r">{fmtNum(p.quantite)}</td><td className="r">{fmtEur(p.pru, 2)}</td><td className="r">{fmtEur(p.prix_de_revient, 2)}</td>
-              <td className="r" title={`Source : ${p.source_prix}`}>{fmtEur(p.prix_actuel, 2)}</td><td className="r">{fmtEur(p.valeur, 2)}</td>
+              <td className="r hide-sm">{fmtNum(p.quantite)}</td><td className="r hide-sm">{fmtEur(p.pru, 2)}</td><td className="r hide-sm">{fmtEur(p.prix_de_revient, 2)}</td>
+              <td className="r hide-sm" title={`Source : ${p.source_prix}`}>{fmtEur(p.prix_actuel, 2)}</td><td className="r">{fmtEur(p.valeur, 2)}</td>
               <td className="r"><Delta value={p.plus_value} pct={p.plus_value_pct} dec={2} /></td>
             </tr>
           ))}
           {a.liquidites != null && Math.abs(a.liquidites) > 0.005 && (
-            <tr><td>Liquidités</td><td colSpan={4} /><td className="r">{fmtEur(a.liquidites, 2)}</td><td /></tr>
+            <tr><td>Liquidités</td><td colSpan={4} className="hide-sm" /><td className="r">{fmtEur(a.liquidites, 2)}</td><td /></tr>
           )}
-          <tr className="total"><td>Total</td><td colSpan={2} /><td className="r">{fmtEur(cost, 2)}</td><td /><td className="r">{fmtEur(tot + (a.liquidites || 0), 2)}</td><td className="r"><Delta value={tot - cost} dec={2} /></td></tr>
+          <tr className="total"><td>Total</td><td colSpan={2} className="hide-sm" /><td className="r hide-sm">{fmtEur(cost, 2)}</td><td className="hide-sm" /><td className="r">{fmtEur(tot + (a.liquidites || 0), 2)}</td><td className="r"><Delta value={tot - cost} dec={2} /></td></tr>
         </tbody>
       </table>
     </section>
@@ -81,13 +81,13 @@ function Historique({ ops }) {
   return (
     <section className="card table-wrap">
       <table className="data">
-        <thead><tr><th>Date</th><th>Type</th><th>Support</th><th className="r">Quantité</th><th className="r">Prix</th><th className="r">Montant</th><th className="r">Frais</th></tr></thead>
+        <thead><tr><th>Date</th><th>Type</th><th>Support</th><th className="r hide-sm">Quantité</th><th className="r hide-sm">Prix</th><th className="r">Montant</th><th className="r hide-sm">Frais</th></tr></thead>
         <tbody>
           {ops.map((o, i) => (
             <tr key={i}>
               <td className="num">{fmtDate(o.date)}</td><td>{TYPES[o.type] || o.type}</td>
-              <td>{o.nom || o.libelle || '—'}</td><td className="r">{o.quantite != null ? fmtNum(o.quantite) : ''}</td>
-              <td className="r">{o.prix_unitaire != null ? fmtEur(o.prix_unitaire, 2) : ''}</td><td className="r">{fmtEur(o.montant, 2)}</td><td className="r">{o.frais ? fmtEur(o.frais, 2) : ''}</td>
+              <td>{o.nom || o.libelle || '—'}</td><td className="r hide-sm">{o.quantite != null ? fmtNum(o.quantite) : ''}</td>
+              <td className="r hide-sm">{o.prix_unitaire != null ? fmtEur(o.prix_unitaire, 2) : ''}</td><td className="r">{fmtEur(o.montant, 2)}</td><td className="r hide-sm">{o.frais ? fmtEur(o.frais, 2) : ''}</td>
             </tr>
           ))}
         </tbody>
@@ -121,11 +121,11 @@ function Echeancier({ a }) {
     <section key={i} className="card table-wrap" style={{ marginBottom: 16 }}>
       <h2>Prêt de {fmtEur(e.montant)} à {fmtPct(e.taux * 100, false)} sur {e.duree_mois} mois</h2>
       <table className="data">
-        <thead><tr><th>N°</th><th>Échéance</th><th className="r">Mensualité</th><th className="r">Intérêts</th><th className="r">Capital</th><th className="r">Restant dû</th></tr></thead>
+        <thead><tr><th className="hide-sm">N°</th><th>Échéance</th><th className="r">Mensualité</th><th className="r hide-sm">Intérêts</th><th className="r hide-sm">Capital</th><th className="r">Restant dû</th></tr></thead>
         <tbody>{e.lignes.map((l) => (
           <tr key={l.n} style={{ opacity: l.date < new Date().toISOString().slice(0, 10) ? 0.55 : 1 }}>
-            <td>{l.n}</td><td className="num">{fmtDate(l.date)}</td><td className="r">{fmtEur(l.mensualite, 2)}</td>
-            <td className="r">{fmtEur(l.interets, 2)}</td><td className="r">{fmtEur(l.capital, 2)}</td><td className="r">{fmtEur(l.crd, 2)}</td>
+            <td className="hide-sm">{l.n}</td><td className="num">{fmtDate(l.date)}</td><td className="r">{fmtEur(l.mensualite, 2)}</td>
+            <td className="r hide-sm">{fmtEur(l.interets, 2)}</td><td className="r hide-sm">{fmtEur(l.capital, 2)}</td><td className="r">{fmtEur(l.crd, 2)}</td>
           </tr>))}
         </tbody>
       </table>

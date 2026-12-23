@@ -47,7 +47,7 @@ export default function Import() {
           </div>
           <div style={{ marginTop: 16 }}>
             <label className="small muted" htmlFor="xlsx-path">Ou retiens son emplacement sur ton PC pour le réimporter en un clic</label>
-            <div className="row" style={{ marginTop: 6, flexWrap: 'nowrap' }}>
+            <div className="row path-row" style={{ marginTop: 6, flexWrap: 'nowrap' }}>
               <input id="xlsx-path" className="input" placeholder="C:\Users\…\Documents\Mon patrimoine - import.xlsx" value={path} onChange={(e) => setPath(e.target.value)} />
               <button className="btn" onClick={fromPath} disabled={busy || !path.trim()}>Importer</button>
               <button className="btn primary" onClick={reload} disabled={busy || !status?.fichier_excel}>Réimporter</button>
@@ -60,11 +60,11 @@ export default function Import() {
           <h2>Historique des imports</h2>
           {history.data?.length ? (
             <table className="data">
-              <thead><tr><th>Date</th><th>Fichier</th><th>Résultat</th><th className="r">Erreurs</th><th className="r">Avertissements</th></tr></thead>
+              <thead><tr><th>Date</th><th className="hide-sm">Fichier</th><th>Résultat</th><th className="r">Erreurs</th><th className="r hide-sm">Avertissements</th></tr></thead>
               <tbody>{history.data.map((h) => (
-                <tr key={h.id}><td className="num">{fmtDate(h.date.slice(0, 10))} {h.date.slice(11, 16)}</td><td>{h.fichier}</td>
+                <tr key={h.id}><td className="num">{fmtDate(h.date.slice(0, 10))} {h.date.slice(11, 16)}</td><td className="hide-sm">{h.fichier}</td>
                   <td>{h.ok ? <span className="pill up">✓ importé</span> : <span className="pill down">✕ refusé</span>}</td>
-                  <td className="r">{h.erreurs}</td><td className="r">{h.avertissements}</td></tr>))}
+                  <td className="r">{h.erreurs}</td><td className="r hide-sm">{h.avertissements}</td></tr>))}
               </tbody>
             </table>
           ) : <div className="muted small">Aucun import pour l'instant.</div>}
