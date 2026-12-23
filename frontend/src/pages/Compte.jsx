@@ -1,0 +1,134 @@
+import { useState } from 'react'
+import { Link, useParams } from 'react-router-dom'
+import { useApi, useApp, fmtEur, fmtNum, fmtPct, fmtDate, periodLong } from '../lib.js'
+import { PeriodChips, Delta, ErrorBox } from '../components/ui.jsx'
+import { EvolutionChart, Donut } from '../components/charts.jsx'
+
+const TYPES = { 'dépôt': 'Versement', retrait: 'Retrait', achat: 'Achat', vente: 'Vente', dividende: 'Dividende', 'intérêts': 'Intérêts', frais: 'Frais', abondement: 'Abondement' }
+
+export default function Compte() {
+  const { id } = useParams()
+  const { period } = useApp()
+  const { data: a, error, loading } = useApi(`/api/accounts/${encodeURIComponent(id)}?period=${period}`)
+  const [tab, setTab] = useState('apercu')
+  const tabs = [['apercu', 'Aperçu'], ['positions', 'Positions'], ['historique', 'Historique'], ['analyse', 'Analyse']]
+  if (a?.passif) tabs.splice(1, 3, ['echeancier', 'Échéancier'])
+  return (
+    <>
+      <div className="topbar">
+        <div><Link to="/patrimoine" className="muted small">← Patrimoine</Link><h1>{a?.nom || id}</h1>
+          {a && <div className="muted small">{[a.type, a.etablissement, a.poche && `poche ${a.poche}`].filter(Boolean).join(' · ')}</div>}</div>
+        <PeriodChips />
+      </div>
+      <ErrorBox error={error} />
+      {a && (
+        <div className={loading ? 'loading' : ''}>
+          <div className="tabs" role="tablist">
+            {tabs.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} className={'tab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{l}</button>)}
+          </div>
+          {tab === 'apercu' && (
+            <section className="card">
+              <div className="hero-label">{a.passif ? 'Capital restant dû' : 'Valeur du compte'}</div>
+              <div className="hero num">{fmtEur(a.passif ? -a.valeur : a.valeur, 2)}</div>
+              <div className="row">
+                {a.plus_value != null
+                  ? <><Delta value={a.plus_value} pct={a.plus_value_pct} dec={2} /><span className="muted small">plus-value {periodLong(period)}, versements exclus</span></>
+                  : <><Delta value={a.variation} dec={2} /><span className="muted small">variation {periodLong(period)}</span></>}
+              </div>
+              <div style={{ marginTop: 16 }}><EvolutionChart data={a.serie} color={a.passif ? '#dc3c3d' : undefined} /></div>
+              {a.source === 'soldes' && <p className="muted small">Valeur tirée des soldes saisis dans l'onglet Soldes, entre deux relevés la valeur reste au dernier solde.</p>}
+            </section>
+          )}
+          {tab === 'positions' && <PositionsTable a={a} />}
+          {tab === 'historique' && <Historique ops={a.operations} />}
+          {tab === 'analyse' && <Analyse a={a} period={period} />}
+          {tab === 'echeancier' && <Echeancier a={a} />}
+        </div>
+      )}
+    </>
+  )
+}
+
+function PositionsTable({ a }) {
+  if (!a.positions.length) return <div className="card muted">Aucune position sur ce compte.</div>
+  const tot = a.positions.reduce((s, p) => s + (p.valeur || 0), 0)
+  const cost = a.positions.reduce((s, p) => s + (p.prix_de_revient || 0), 0)
+  return (
+    <section className="card table-wrap">
+      <table className="data">
+        <thead><tr><th>Nom</th><th className="r">Quantité</th><th className="r">PRU</th><th className="r">Prix de revient</th><th className="r">Prix actuel</th><th className="r">Valeur</th><th className="r">Plus-value</th></tr></thead>
+        <tbody>
+          {a.positions.map((p) => (
+            <tr key={p.isin}>
+              <td><div style={{ fontWeight: 600 }}>{p.nom}</div><div className="muted small">{p.isin}{p.ter != null ? ` · frais ${fmtPct(p.ter * 100, false)}/an` : ''}</div></td>
+              <td className="r">{fmtNum(p.quantite)}</td><td className="r">{fmtEur(p.pru, 2)}</td><td className="r">{fmtEur(p.prix_de_revient, 2)}</td>
+              <td className="r" title={`Source : ${p.source_prix}`}>{fmtEur(p.prix_actuel, 2)}</td><td className="r">{fmtEur(p.valeur, 2)}</td>
+              <td className="r"><Delta value={p.plus_value} pct={p.plus_value_pct} dec={2} /></td>
+            </tr>
+          ))}
+          {a.liquidites != null && Math.abs(a.liquidites) > 0.005 && (
+            <tr><td>Liquidités</td><td colSpan={4} /><td className="r">{fmtEur(a.liquidites, 2)}</td><td /></tr>
+          )}
+          <tr className="total"><td>Total</td><td colSpan={2} /><td className="r">{fmtEur(cost, 2)}</td><td /><td className="r">{fmtEur(tot + (a.liquidites || 0), 2)}</td><td className="r"><Delta value={tot - cost} dec={2} /></td></tr>
+        </tbody>
+      </table>
+    </section>
+  )
+}
+
+function Historique({ ops }) {
+  if (!ops?.length) return <div className="card muted">Aucune opération saisie pour ce compte.</div>
+  return (
+    <section className="card table-wrap">
+      <table className="data">
+        <thead><tr><th>Date</th><th>Type</th><th>Support</th><th className="r">Quantité</th><th className="r">Prix</th><th className="r">Montant</th><th className="r">Frais</th></tr></thead>
+        <tbody>
+          {ops.map((o, i) => (
+            <tr key={i}>
+              <td className="num">{fmtDate(o.date)}</td><td>{TYPES[o.type] || o.type}</td>
+              <td>{o.nom || o.libelle || '—'}</td><td className="r">{o.quantite != null ? fmtNum(o.quantite) : ''}</td>
+              <td className="r">{o.prix_unitaire != null ? fmtEur(o.prix_unitaire, 2) : ''}</td><td className="r">{fmtEur(o.montant, 2)}</td><td className="r">{o.frais ? fmtEur(o.frais, 2) : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </section>
+  )
+}
+
+function Analyse({ a, period }) {
+  const x = a.analyse
+  const k = [
+    ['Performance (TWR)', fmtPct(x.twr), `${periodLong(period)}, versements exclus`],
+    ['Rendement annuel (TRI)', fmtPct(x.tri), 'tient compte des dates de versement'],
+    [x.indice || 'Indice', fmtPct(x.indice_perf), periodLong(period)],
+    ['Plus-values réalisées', fmtEur(x.plus_values_realisees, 2), 'depuis le début'],
+    ['Dividendes nets', fmtEur(x.dividendes, 2), 'depuis le début'],
+    ['Frais payés', fmtEur(x.frais, 2), 'courtage et frais saisis'],
+  ]
+  if (x.abondement) k.push(['Abondement reçu', fmtEur(x.abondement, 2), 'compté comme un gain'])
+  if (x.versements_deduits > 0.5) k.push(['Versements déduits', fmtEur(x.versements_deduits, 2), 'achats sans versement saisi'])
+  return (
+    <div className="stack">
+      <section className="card"><div className="kpis">{k.map(([l, v, s]) => <div key={l} className="kpi"><div className="muted small">{l}</div><div className="v num">{v}</div><div className="muted small">{s}</div></div>)}</div></section>
+      <section className="card"><h2>Répartition du compte</h2><Donut rows={x.repartition.map((r) => ({ ...r, part: null }))} kind="classe" size={130} /></section>
+    </div>
+  )
+}
+
+function Echeancier({ a }) {
+  return (a.echeanciers || []).map((e, i) => (
+    <section key={i} className="card table-wrap" style={{ marginBottom: 16 }}>
+      <h2>Prêt de {fmtEur(e.montant)} à {fmtPct(e.taux * 100, false)} sur {e.duree_mois} mois</h2>
+      <table className="data">
+        <thead><tr><th>N°</th><th>Échéance</th><th className="r">Mensualité</th><th className="r">Intérêts</th><th className="r">Capital</th><th className="r">Restant dû</th></tr></thead>
+        <tbody>{e.lignes.map((l) => (
+          <tr key={l.n} style={{ opacity: l.date < new Date().toISOString().slice(0, 10) ? 0.55 : 1 }}>
+            <td>{l.n}</td><td className="num">{fmtDate(l.date)}</td><td className="r">{fmtEur(l.mensualite, 2)}</td>
+            <td className="r">{fmtEur(l.interets, 2)}</td><td className="r">{fmtEur(l.capital, 2)}</td><td className="r">{fmtEur(l.crd, 2)}</td>
+          </tr>))}
+        </tbody>
+      </table>
+    </section>
+  ))
+}
