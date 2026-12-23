@@ -75,7 +75,10 @@ function Top({ view, setView }) {
       <select className="select" value={view} onChange={(e) => setView(e.target.value)} aria-label="Vue du patrimoine">
         {Object.entries(VIEWS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
       </select>
-      <PeriodChips />
+      <div className="row top-actions">
+        <PeriodChips />
+        <Link to="/bilan" className="btn">Bilan PDF</Link>
+      </div>
     </div>
   )
 }

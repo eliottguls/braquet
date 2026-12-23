@@ -27,6 +27,7 @@ Le modèle est dans `templates/Mon patrimoine - import.xlsx` (aussi télécharge
 | Crédits | un prêt amortissable |
 | Mouvements | une ligne du relevé du compte courant (date, libellé, montant signé) |
 | Règles | un mot-clé du libellé et la catégorie qu'il donne |
+| Allocation_cible | la part visée pour une classe d'actifs (facultatif, total 100 %) |
 | Hypothèses | les paramètres (dépenses, rendements, indice de référence…) |
 
 Un import est refusé tant qu'il reste une erreur, et les données précédentes sont conservées. Réimporter le même fichier ne crée pas de doublon : chaque import remplace toutes les données.
@@ -43,6 +44,11 @@ Un import est refusé tant qu'il reste une erreur, et les données précédentes
 - **Frais et diversification** : coût des frais sur 30 ans par support et par enveloppe, répartition par zone, secteur et taille.
 - **Budget** : chaque mouvement est classé par la première règle dont le mot-clé apparaît dans le libellé (une catégorie saisie à la main l'emporte). Revenus, dépenses, épargne, reste du mois, flux, tendance sur 12 mois et abonnements détectés (même libellé, montant stable, environ tous les mois).
 - **Indépendance financière** : 2 000 scénarios de marché (Monte-Carlo) en euros d'aujourd'hui. Le capital visé vaut tes dépenses annuelles divisées par `taux_retrait` (4 % par défaut) ; l'app donne l'année médiane et la probabilité d'y arriver dans 10, 20 et 30 ans.
+- **Dividendes** : reçus par mois et par titre, et ceux attendus sur 12 mois (même montant par action que l'an dernier, multiplié par ce que tu détiens aujourd'hui).
+- **Rééquilibrage** : écart entre ta répartition et l'onglet Allocation_cible, et où placer le prochain versement sans rien vendre.
+- **Fiscalité latente** : impôt estimé si tu vendais tout aujourd'hui, compte par compte (taux 2026 : flat tax 31,4 %, prélèvements sociaux 18,6 %, 17,2 % pour l'assurance-vie).
+- **Bilan PDF** : une page à imprimer ou à enregistrer en PDF depuis la Synthèse.
+- **Mode discret** : le bouton œil masque tous les montants en euros, les pourcentages restent visibles.
 
 Si tu ne saisis que tes achats, l'app compte automatiquement les versements qui les ont financés. L'abondement est compté comme un gain, pas comme un versement personnel.
 
