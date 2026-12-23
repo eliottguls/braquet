@@ -84,10 +84,9 @@ def engine() -> Engine:
                 tables["regles"] = pd.DataFrame(extra + tables["regles"].to_dict("records"))
             e = Engine(tables, db.load_prices())
             conf = db.read_settings()
-            names = [set(re.findall(r"[a-zà-ÿ]{3,}", (c.get("nom") or "").lower())) for x in (conf.get("banque") or {}).get("sessions", [])
-                     for c in x.get("comptes", [])]
-            # seulement si toutes les banques donnent le même titulaire (compte joint ou nom générique : on ne devine pas)
-            e.owner = frozenset(names[0]) if names and len(names[0]) >= 2 and all(n == names[0] for n in names) else frozenset()
+            sessions = (conf.get("banque") or {}).get("sessions", [])
+            e.owner = banque.owner(sessions)
+            e.banques_vides = [x["banque"] for x in sessions if x.get("statut") == "active" and not x.get("comptes")]
             e.noms = conf.get("noms", {})
             e.cible = conf.get("cible", {})
             e.projets = conf.get("projets", [])

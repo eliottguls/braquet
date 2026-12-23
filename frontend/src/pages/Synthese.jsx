@@ -17,7 +17,9 @@ export default function Synthese() {
   const o = d.origine
   const parts = [
     [o.epargne >= 0 ? 'Argent mis de côté' : 'Dépensé sur tes comptes', o.epargne],
-    o.bourse != null && [o.bourse >= 0 ? 'Gagné en Bourse' : 'Perdu en Bourse', o.bourse],
+    // le total depuis l'ouverture d'abord ; la part de la période reste visible, pour que la hausse s'explique
+    o.bourse_total != null && [`${o.bourse_total >= 0 ? 'Gagné' : 'Perdu'} en Bourse depuis le début`, o.bourse_total,
+      `${fmtSigned(o.bourse)} ${d.performance.debut > d.debut || period === 'TOUT' ? `depuis le ${fmtDate(d.performance.debut)}` : periodLong(period)}`],
     o.credit != null && [o.credit >= 0 ? 'Crédit remboursé' : 'Crédit ajouté', o.credit],
   ].filter(Boolean)
   const cats = [...d.categories].sort((a, b) => a.passif - b.passif || b.valeur - a.valeur)
@@ -31,7 +33,7 @@ export default function Synthese() {
         </select>
         <h1 className="big num">{fmtEur(d.total)}</h1>
         <div className="change"><strong className={'num ' + tone(v)}>{fmtSigned(v)}</strong> {depuis}</div>
-        <dl className="origin">{parts.map(([l, x]) => <div key={l}><dt>{l}</dt><dd className="num">{fmtSigned(x)}</dd></div>)}</dl>
+        <dl className="origin">{parts.map(([l, x, note]) => <div key={l}><dt>{l}</dt><dd className="num">{fmtSigned(x)}{note && <small>{note}</small>}</dd></div>)}</dl>
         <div className="bleed"><EvolutionChart data={d.serie} height={280} inside label={VIEWS[view]} /></div>
         <PeriodChips />
         {d.reprises?.map((r) => <p key={r.nom} className="muted small">{r.nom} : je ne connais pas sa valeur avant le {fmtDate(r.date)}. La courbe reprend celle de ce jour-là.</p>)}

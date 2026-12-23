@@ -134,7 +134,13 @@ function Session({ x, comptes, reload, run, busy }) {
         <span className={'small' + (warn ? '' : ' muted')} style={warn ? { color: 'var(--warning)' } : undefined}>
           {x.statut !== 'active' ? 'Accès expiré : relie à nouveau ta banque' : x.jours_restants != null ? `Accès valable encore ${x.jours_restants} jours` : ''}
         </span></div>
-      <div className="table-wrap">
+      {!x.comptes.length && x.statut === 'active' && <div className="alert">
+        <strong>{x.banque} n'a transmis aucun compte.</strong> Le plus souvent, ce compte n'est pas encore lié à ton appli chez Enable Banking :
+        <ol style={{ margin: '8px 0 0', paddingLeft: 20 }}>
+          <li>Ouvre <a href="https://enablebanking.com/cp/applications" target="_blank" rel="noreferrer">tes applis Enable Banking</a> et ajoute ton compte {x.banque} aux comptes liés de l'appli.</li>
+          <li>Reviens ici, choisis {x.banque} dans « Relier une banque », puis « Se connecter ». Cette liaison vide sera remplacée.</li>
+        </ol></div>}
+      {x.comptes.length > 0 && <div className="table-wrap">
         <table className="data">
           <thead><tr><th>Compte à la banque</th><th>Ranger dans</th><th className="r hide-sm">Dernière synchro</th></tr></thead>
           <tbody>{x.comptes.map((c) => (
@@ -147,7 +153,7 @@ function Session({ x, comptes, reload, run, busy }) {
               <td className="r hide-sm">{c.dernier_synchro ? `${fmtDate(c.dernier_synchro.slice(0, 10))} ${c.dernier_synchro.slice(11, 16)}` : '—'}</td>
             </tr>))}</tbody>
         </table>
-      </div>
+      </div>}
       <button className="btn" style={{ marginTop: 12 }} disabled={busy} onClick={forget}>Oublier cette banque</button>
     </section>
   )

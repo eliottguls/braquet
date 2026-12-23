@@ -138,6 +138,17 @@ def number_twins(rows: list[dict]) -> list[dict]:
     return rows
 
 
+GENERIC = {"compte", "comptes", "courant", "livret", "joint", "principal", "personnel", "epargne", "épargne", "account", "current", "main",
+           "personal", "savings", "pocket", "eur", "usd", "gbp", "chf", "monsieur", "madame", "mme", "mlle", "revolut", "boursorama", "boursobank"}
+
+
+def owner(sessions: list[dict]) -> frozenset[str]:
+    """Prénom et nom du titulaire. Un nom de produit (« Compte EUR ») est passé ; deux titulaires différents : on ne devine pas."""
+    names = [set(re.findall(r"[a-zà-ÿ]{3,}", (c.get("nom") or "").lower())) - GENERIC for x in sessions for c in x.get("comptes", [])]
+    names = [n for n in names if len(n) >= 2]
+    return frozenset(names[0]) if names and all(n == names[0] for n in names) else frozenset()
+
+
 ACCOUNT_KINDS = {"CACC": "Compte courant", "TRAN": "Compte courant", "SVGS": "Livret"}
 
 
@@ -256,7 +267,9 @@ def finish_auth(client: Client, cfg: dict, code: str, state: str) -> dict:
                  "dernier_synchro": None} for a in s.get("accounts", []) if a.get("uid")]
     sess = {"session_id": s.get("session_id"), "banque": pend["banque"], "pays": pend["pays"],
             "valide_jusqu_au": (s.get("access") or {}).get("valid_until"), "comptes": accounts, "statut": "active"}
-    cfg["sessions"] = [x for x in cfg.get("sessions", []) if x.get("session_id") != sess["session_id"]] + [sess]
+    # une liaison restée sans compte est remplacée par la nouvelle, pas ajoutée à côté
+    cfg["sessions"] = [x for x in cfg.get("sessions", []) if x.get("session_id") != sess["session_id"]
+                       and (x.get("comptes") or x.get("banque") != sess["banque"])] + [sess]
     return sess
 
 

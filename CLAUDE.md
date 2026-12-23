@@ -31,6 +31,8 @@ App locale perso de suivi de patrimoine, inspirée de Finary, alimentée par les
 - Noms affichés des opérations : `engine.label_name` (nom choisi dans `settings.json`, sinon `recurrents.nice`). Règles évidentes de classement : `budget_prevu.EVIDENTS`, jamais prioritaires sur celles de l'utilisateur.
 - « Il reste » = reçu − dépensé − mis de côté, partout.
 - Gain hors versements : une seule définition, `engine.period_gain`, pour tous les écrans (testée).
+- Abonnements : tous les comptes qui ont des mouvements sont lus, compte par compte (`recurrents.detect`). Un virement vu des deux côtés est interne (`pair_transfers`).
+- Page d'accueil : le gain en Bourse mis en avant est le total depuis l'ouverture (`engine.total_gain`, le même que Placements) ; celui de la période est écrit dessous.
 - Contenu des ETF (pays, secteurs, entreprises) : `compositions.py`, chiffres datés et sourcés, à rafraîchir de temps en temps ; jamais inventés. Fonds inconnu : non compté et signalé. Note de diversification : `engine._look_through`, seuils affichés à l'écran.
 - Répartition visée : `settings.json` (`cible`), prioritaire sur le classeur.
 - Projection (`engine.projection`) : seul l'argent placé suit la Bourse ; valeurs par défaut = moyennes des 12 derniers mois complets (`saving_habits`). Projets créés dans l'app : `settings.json` (`projets`). Bilan du mois : `engine.monthly_report`.

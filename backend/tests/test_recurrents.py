@@ -84,3 +84,37 @@ def test_transfer_sent_from_the_bank_app_to_own_account():
     assert r.own_transfer("VIR Virement depuis BoursoBank DUPONT GUILLAUME Réf : SCT12", me) == "Virement interne"
     assert r.own_transfer("VIR Virement depuis BoursoBank MARTIN LEA Réf : SCT12", me) is None
     assert r.own_transfer("VIR Virement depuis BoursoBank DUPONT JEROME Réf : SCT12", me) is None
+
+
+def _engine(rows, today="2026-11-20"):
+    from app.engine import Engine
+    e = Engine.__new__(Engine)
+    e.t, e.today, e.owner, e.accounts = {"mouvements": pd.DataFrame(rows)}, pd.Timestamp(today), frozenset({"dupont", "guillaume"}), {}
+    return e
+
+
+def test_every_linked_account_is_scanned():
+    rows = []
+    for m in ("2026-08", "2026-09", "2026-10", "2026-11"):
+        rows += [{"date": f"{m}-05", "id_compte": "A", "libelle": "CARTE SPOTIFY P1", "montant": -7.0},
+                 {"date": f"{m}-15", "id_compte": "B", "libelle": "Spotify", "montant": -12.0},
+                 {"date": f"{m}-08", "id_compte": "B", "libelle": "Netflix", "montant": -14.0}]
+    c = _engine(rows).subscription_calendar()
+    assert sorted((s["nom"], s["id_compte"], s["montant"]) for s in c["series"]) == [("Netflix", "B", 14), ("Spotify", "A", 7), ("Spotify", "B", 12)]
+    assert c["par_mois"] == 33 and [x["id"] for x in c["comptes"]] == ["A", "B"]
+
+
+def test_subscription_moved_to_another_account_is_one_line():
+    rows = [{"date": f"2026-{m:02d}-05", "id_compte": "A" if m < 10 else "B", "libelle": "Netflix", "montant": -14.0} for m in (8, 9, 10, 11)]
+    assert [(s["nom"], s["nb"]) for s in _engine(rows).recurring()] == [("Netflix", 4)]
+
+
+def test_top_ups_are_not_counted_twice():
+    rows = [{"date": "2026-11-02", "id_compte": "CMB", "libelle": "vers REVOLUT PERSO de DUPONT GUILLAUME", "montant": -50.0},
+            {"date": "2026-11-03", "id_compte": "REV", "libelle": "Payment from Dupont Guillaume", "montant": 50.0},
+            {"date": "2026-11-06", "id_compte": "CMB", "libelle": "CARTE 06/11 REVOLUT 1234 DUBLIN", "montant": -30.0},
+            {"date": "2026-11-06", "id_compte": "REV", "libelle": "Top-up by *1234", "montant": 30.0},
+            {"date": "2026-11-07", "id_compte": "REV", "libelle": "Boulangerie", "montant": -12.0},
+            {"date": "2026-11-08", "id_compte": "CMB", "libelle": "VIR MARTIN LEA", "montant": 12.0}]
+    b = _engine(rows).budget("2026-11")
+    assert b["depenses"] == 12 and b["revenus"] == 12 and b["epargne"] == 0

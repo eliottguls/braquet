@@ -69,12 +69,49 @@ def own_transfer(label: str, owner: set[str]) -> str | None:
     return ("Épargne" if SAVING.search(low) else "Virement interne") if own else None
 
 
+def pair_transfers(rows: list[dict], known: set[str], days: int = 4) -> None:
+    """Virement vu des deux côtés (même montant, deux comptes, quelques jours d'écart) : interne au départ comme à l'arrivée.
+
+    Il faut qu'un des deux côtés soit déjà reconnu, ou nomme une de ses banques (« CARTE REVOLUT 1234 »). Les lignes
+    classées par une règle (« auto » faux) ne changent pas."""
+    def mine(r):
+        return str(r["categorie"]).lower() in known or bool(OWN_BANK.search(r["libelle"].lower()))
+    out: dict[float, list[dict]] = {}
+    for r in rows:
+        if r["montant"] < 0:
+            out.setdefault(round(-r["montant"], 2), []).append(r)
+    for a in sorted((r for r in rows if r["montant"] > 0), key=lambda r: r["date"]):
+        cands = [d for d in out.get(round(a["montant"], 2), []) if d["id_compte"] != a["id_compte"]
+                 and abs((d["date"] - a["date"]).days) <= days and (mine(d) or mine(a))]
+        if not cands:
+            continue
+        d = min(cands, key=lambda d: abs((d["date"] - a["date"]).days))
+        out[round(a["montant"], 2)] = [x for x in out[round(a["montant"], 2)] if x is not d]
+        for r in (a, d):
+            if r["auto"] and str(r["categorie"]).lower() not in known:
+                r["categorie"] = "Virement interne"
+
+
 def _month_add(d: pd.Timestamp, n: int, day: int) -> pd.Timestamp:
     y, m = divmod(d.year * 12 + d.month - 1 + n, 12)
     return pd.Timestamp(y, m + 1, min(day, calendar.monthrange(y, m + 1)[1]))
 
 
 def detect(df: pd.DataFrame, today: pd.Timestamp, ignored: set[str] = frozenset()) -> list[dict]:
+    """Paiements réguliers de tous les comptes. Un même service payé depuis deux comptes donne deux lignes ;
+    s'il a changé de compte en route, les deux morceaux n'en font qu'une."""
+    if not len(df) or "id_compte" not in df or df["id_compte"].nunique() < 2:
+        return _detect(df, today, ignored)
+    d = df.assign(cle=df["libelle"].map(key), sens=df["montant"] > 0)
+    out = []
+    for _, g in d.groupby(["cle", "sens"]):
+        g = g.drop(columns=["cle", "sens"])
+        parts = [p for _, p in g.groupby("id_compte")]
+        out += [r for p in parts for r in _detect(p, today, ignored)] or (_detect(g, today, ignored) if len(parts) > 1 else [])
+    return sorted(out, key=lambda r: (r["type"] != "abonnement", -r["par_mois"]))
+
+
+def _detect(df: pd.DataFrame, today: pd.Timestamp, ignored: set[str] = frozenset()) -> list[dict]:
     """Séries mensuelles (3 fois ou plus) ou annuelles (2 fois ou plus). df : date, libelle, montant, categorie, nature."""
     out = []
     if not len(df):
@@ -112,7 +149,7 @@ def detect(df: pd.DataFrame, today: pd.Timestamp, ignored: set[str] = frozenset(
         amount = float(abs(last["montant"]))
         before = float(amt.iloc[:-1].median())
         nature = last["nature"]
-        out.append({"cle": k, "nom": nice(last["libelle"]), "categorie": last["categorie"], "frequence": freq,
+        out.append({"cle": k, "id_compte": last.get("id_compte"), "nom": nice(last["libelle"]), "categorie": last["categorie"], "frequence": freq,
                     "type": "revenu" if nature == "revenu" else "virement" if nature in ("epargne", "interne") else "abonnement",
                     "sens": "entree" if sens else "sortie", "montant": round(amount, 2),
                     "par_mois": round(amount / step, 2), "par_an": round(amount * 12 / step, 2), "jour": day,

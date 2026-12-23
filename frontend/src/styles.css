@@ -361,7 +361,7 @@ input[type=file]::file-selector-button { font: inherit; font-weight: 600; color:
 .mid { font-size: 32px; font-weight: 720; font-stretch: 112%; line-height: 1.15; }
 .change { font-size: 16px; }
 .origin { display: flex; gap: 28px; margin: 18px 0; }
-.origin dt { color: var(--text-2); font-size: 13px; } .origin dd { margin: 0; font-weight: 650; }
+.origin dt { color: var(--text-2); font-size: 13px; } .origin dd { margin: 0; font-weight: 650; } .origin dd small { display: block; color: var(--text-2); font-weight: 400; }
 .home-main .chips { margin-top: 12px; }
 .split { display: flex; gap: 3px; height: 14px; margin-bottom: 6px; } .split i { border-radius: 4px; min-width: 4px; flex-basis: 0; }
 .money-row { display: flex; align-items: center; gap: 14px; min-height: 68px; border-bottom: 1px solid var(--line); padding: 6px 0; }

@@ -37,6 +37,7 @@ export default function Abonnements() {
             <div className="kpi"><div className="muted small">Encore à prélever</div><div className="v num">{fmtEur(d.reste_a_prelever, 2)}</div><div className="muted small">en {fmtDate(d.mois + '-01', { month: 'long', year: 'numeric' })}</div></div>
           </div>
         </section>
+        {d.banques_vides?.map((b) => <div key={b} className="alert">{b} est reliée mais n'a transmis aucun compte : ses abonnements manquent ici. <Link to="/banque">Voir comment la relier</Link></div>)}
         <Calendrier d={d} go={go} jour={jour} setJour={setJour} />
         {Object.entries(TYPES).map(([t, titre]) => {
           const rows = d.series.filter((s) => s.type === t)
@@ -46,10 +47,10 @@ export default function Abonnements() {
             <section key={t} className="card">
               <h2>{titre}</h2>
               {rows.map((s) => (
-                <div key={s.cle + s.sens} className="sub-row">
+                <div key={s.cle + s.sens + s.id_compte} className="sub-row">
                   <i style={{ background: t === 'abonnement' ? colorOf('budget', s.categorie) : COUL[t] }} />
                   <div className="sub-main"><Nom s={s} save={nommer} />
-                    <div className="muted small">{s.retard ? 'Attendu, pas encore passé' : `Prochain le ${fmtDate(s.prochain)}`}, {s.nb} paiements depuis le {fmtDate(s.depuis)}</div>
+                    <div className="muted small">{s.retard ? 'Attendu, pas encore passé' : `Prochain le ${fmtDate(s.prochain)}`}, {s.nb} paiements depuis le {fmtDate(s.depuis)}{d.comptes?.length > 1 && `, ${s.compte}`}</div>
                     {s.hausse && <div className="small" style={{ color: 'var(--warning)' }}>A augmenté de {fmtEur(s.hausse, 2)}</div>}</div>
                   <div className="sub-amount"><div className="num" style={{ fontWeight: 650 }}>{fmtEur(s.montant, 2)}</div><div className="muted small">{s.frequence === 'annuel' ? 'par an' : `${fmtEur(s.par_an)} par an`}</div></div>
                   {!DEMO && <button className="class-btn" onClick={() => ignorer(s.cle, true)} aria-label={`Retirer ${s.nom} de la liste`}>Retirer</button>}
@@ -60,6 +61,10 @@ export default function Abonnements() {
           <section className="card"><h2>Retirés de la liste</h2>
             <div className="row">{d.ignores.map((k) => <button key={k} className="chip" onClick={() => ignorer(k, false)}>Remettre {k}</button>)}</div>
           </section>)}
+        {d.comptes?.length > 0 && <section className="card"><h2>Comptes regardés</h2>
+          {d.comptes.map((c) => <div key={c.id} className="row small" style={{ justifyContent: 'space-between', padding: '4px 0' }}>
+            <b>{c.nom}</b><span className="muted">{c.operations ? `${c.operations} opération${c.operations > 1 ? 's' : ''} depuis le ${fmtDate(c.depuis)}` : 'aucune opération reçue'}</span></div>)}
+        </section>}
         <p className="muted small">Repérés dans tes comptes reliés : même libellé, montant proche, tous les mois ou tous les ans. Les dates à venir sont estimées. <Link to="/banque">Relier un autre compte</Link></p>
       </div>}
     </>

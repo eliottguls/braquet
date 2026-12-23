@@ -94,3 +94,21 @@ def test_sync_writes_statements_then_import_dedupes(tmp_path):
     assert sorted(t["mouvements"]["montant"]) == [-12.9, -4.2]
     assert list(t["soldes"]["solde"]) == [980.1]
     assert t["soldes"]["date"].iloc[0] == dt.date(2026, 12, 5)
+
+
+def test_owner_survives_a_generic_account_name():
+    s = lambda *n: [{"comptes": [{"nom": x}]} for x in n]  # noqa: E731
+    me = {"dupont", "guillaume"}
+    assert banque.owner(s("M DUPONT GUILLAUME", "Guillaume Dupont", "Compte EUR", "Revolut")) == me
+    assert banque.owner(s("M DUPONT GUILLAUME", "MARTIN LEA")) == frozenset() == banque.owner(s("Compte courant"))
+
+
+def test_new_link_replaces_the_empty_one():
+    class C:
+        def request(self, *a, **k):
+            return {"session_id": "S2", "accounts": [{"uid": "u", "name": "Guillaume Dupont"}]}
+    token, state = banque.encode_state("http://127.0.0.1:8765")
+    cfg = {"en_attente": {token: {"banque": "Revolut", "pays": "FR"}},
+           "sessions": [{"session_id": "S1", "banque": "Revolut", "comptes": []}, {"session_id": "S0", "banque": "Autre", "comptes": [{"uid": "x"}]}]}
+    banque.finish_auth(C(), cfg, "code", state)
+    assert [x["session_id"] for x in cfg["sessions"]] == ["S0", "S2"]
