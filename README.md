@@ -1,8 +1,10 @@
-# Mon patrimoine
+# Braquet
+
+App locale de suivi de patrimoine, alimentée par un classeur Excel. Le braquet, c'est le rapport qui fait aller plus loin à effort égal : ici, l'épargne qui travaille.
 
 App locale de suivi de patrimoine, inspirée de Finary : synthèse, comptes, positions consolidées, objectifs par poche, performance comparée à un indice. Elle se nourrit d'un classeur Excel et tourne sur ton PC, sans compte en ligne. Seuls les tickers partent sur Internet, pour récupérer les cours (Yahoo Finance).
 
-**Démo en ligne** (données fictives) : https://eliottguls.github.io/mon-patrimoine/
+**Démo en ligne** (données fictives) : https://eliottguls.github.io/braquet/
 
 ## Lancer l'app (Windows)
 
@@ -14,7 +16,7 @@ Pour arrêter l'app, ferme la fenêtre noire. Sur macOS ou Linux : `./start.sh`.
 
 ## Le classeur Excel
 
-Le modèle est dans `templates/Mon patrimoine - import.xlsx` (aussi téléchargeable depuis l'écran Import). L'onglet **Lisez-moi** explique chaque onglet. L'essentiel :
+Le modèle est dans `templates/Braquet - import.xlsx` (aussi téléchargeable depuis l'écran Import). L'onglet **Lisez-moi** explique chaque onglet. L'essentiel :
 
 | Onglet | Une ligne = |
 | --- | --- |
@@ -35,7 +37,7 @@ Le modèle est dans `templates/Mon patrimoine - import.xlsx` (aussi télécharge
 Plutôt que de recopier tes opérations, exporte-les en CSV depuis l'espace client de ta banque ou de ton courtier et ajoute-les depuis l'écran Import (ou dépose-les toi-même) :
 
 ```
-Mon patrimoine - import.xlsx
+Braquet - import.xlsx
 Relevés/
   COURANT/   relevé de compte courant : date, libellé, montant (ou débit et crédit) → Budget
   PEA/       historique du courtier : date, opération, ISIN, quantité, cours, frais → Opérations

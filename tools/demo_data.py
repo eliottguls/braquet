@@ -13,7 +13,7 @@ import pandas as pd
 from openpyxl import load_workbook
 
 ROOT = Path(__file__).resolve().parents[1]
-TEMPLATE = ROOT / "templates" / "Mon patrimoine - import.xlsx"
+TEMPLATE = ROOT / "templates" / "Braquet - import.xlsx"
 START = dt.date(2025, 1, 2)
 TICKERS = {"CW8.PA": (480.0, 0.00045, 0.009), "PAEEM.PA": (22.0, 0.0002, 0.011), "ESE.PA": (24.0, 0.0005, 0.010),
            "RDT.PA": (38.0, 0.0001, 0.008)}

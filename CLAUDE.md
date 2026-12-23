@@ -1,4 +1,4 @@
-# Mon patrimoine — consignes pour Claude Code
+# Braquet — consignes pour Claude Code
 
 App locale perso de suivi de patrimoine (clone de Finary), alimentée par un classeur Excel. Spec complète : https://claude.ai/artifact/TeT5agWDi91qSgkHhULz5R
 
