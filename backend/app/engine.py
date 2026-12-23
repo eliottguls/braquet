@@ -865,6 +865,99 @@ class Engine:
             "versements": [{"mois": m, "montant": _r(fm.get(m, 0.0))} for m in months],
         }
 
+    # ------------------------------------------------------------------ frais
+    def fees(self, years: int = 30) -> dict:
+        """Scanner de frais : frais des supports (TER) et des enveloppes, coût projeté.
+
+        Projection sur le capital actuel, sans nouveaux versements, au rendement
+        `rendement_actions` des Hypothèses (5 % si absent).
+        """
+        r = self.hyp_num("rendement_actions", 0.05)
+        ref = self.hyp_num("frais_etf")
+
+        def cost(value, rate, n=years):
+            return value * ((1 + r) ** n - (1 + r - rate) ** n)
+
+        def level(rate, kind):
+            hi, mid = (0.006, 0.003) if kind == "enveloppe" else (0.005, 0.002)
+            return "élevé" if rate >= hi else "moyen" if rate >= mid else "faible"
+
+        rows, base = [], 0.0
+        for a in self.accounts.values():
+            if a.is_liability:
+                continue
+            v_acc = float(a.value.iloc[-1])
+            if v_acc <= 0.005:
+                continue
+            env = a.info.get("frais_enveloppe")
+            env = float(env) if env is not None and not pd.isna(env) else 0.0
+            counted = False
+            for isin, p in a.positions.items():
+                price = self.P[isin].get(self.today) if isin in self.P else None
+                if price is None or pd.isna(price):
+                    continue
+                val = p["qty"] * float(price)
+                ter = (self.supports.get(isin) or {}).get("ter")
+                if ter is None or pd.isna(ter):
+                    continue
+                ter = float(ter)
+                counted = True
+                rows.append({"compte": a.nom, "compte_id": a.id, "support": (self.supports.get(isin) or {}).get("nom") or isin,
+                             "isin": isin, "type": "support", "valeur": _r(val), "taux": _r(ter * 100, 3),
+                             "frais_annuels": _r(val * ter), f"cout_{years}_ans": _r(cost(val, ter)),
+                             "niveau": level(ter, "support"),
+                             "economie_possible": _r(cost(val, ter) - cost(val, ref)) if ref is not None and ter > ref else None})
+            if env > 0:
+                counted = True
+                rows.append({"compte": a.nom, "compte_id": a.id, "support": "Frais de l'enveloppe", "isin": None,
+                             "type": "enveloppe", "valeur": _r(v_acc), "taux": _r(env * 100, 3),
+                             "frais_annuels": _r(v_acc * env), f"cout_{years}_ans": _r(cost(v_acc, env)),
+                             "niveau": level(env, "enveloppe"), "economie_possible": None})
+            if counted:
+                base += v_acc
+        total = sum(x["frais_annuels"] or 0 for x in rows)
+        rate = total / base if base > 0.005 else 0.0
+        proj = [{"annee": y, "sans_frais": _r(base * (1 + r) ** y), "avec_frais": _r(base * (1 + r - rate) ** y)}
+                for y in range(0, years + 1)]
+        rows.sort(key=lambda x: -(x["frais_annuels"] or 0))
+        return {"capital": _r(base), "frais_annuels": _r(total), "taux_moyen": _r(rate * 100, 3),
+                "cout_total": _r(cost(base, rate)), "annees": years, "rendement_suppose": _r(r * 100),
+                "repere": _r(ref * 100, 3) if ref is not None else None,
+                "economie_possible": _r(sum(x["economie_possible"] or 0 for x in rows)),
+                "lignes": rows, "projection": proj}
+
+    # ------------------------------------------------------------------ diversification
+    def diversification(self) -> dict:
+        """Exposition des placements cotés par zone, secteur et taille, et concentration."""
+        lines = []
+        for a in self.accounts.values():
+            for isin, p in a.positions.items():
+                price = self.P[isin].get(self.today) if isin in self.P else None
+                if price is None or pd.isna(price):
+                    continue
+                lines.append((isin, p["qty"] * float(price)))
+        by_isin: dict[str, float] = {}
+        for isin, v in lines:
+            by_isin[isin] = by_isin.get(isin, 0.0) + v
+        total = sum(v for v in by_isin.values() if v > 0)
+
+        def split(field):
+            out: dict[str, float] = {}
+            for isin, v in by_isin.items():
+                k = ((self.supports.get(isin) or {}).get(field) or "").strip() or "Non renseigné"
+                out[k] = out.get(k, 0.0) + v
+            return sorted(({"nom": k, "valeur": _r(v), "part": _r(v / total * 100, 1) if total else None}
+                           for k, v in out.items() if v > 0.005), key=lambda x: -(x["valeur"] or 0))
+
+        weights = [v / total for v in by_isin.values() if v > 0] if total else []
+        hhi = sum(w * w for w in weights)
+        top = max(by_isin.items(), key=lambda kv: kv[1]) if by_isin else None
+        return {"total": _r(total), "lignes": len(weights),
+                "plus_grosse_ligne": {"nom": (self.supports.get(top[0]) or {}).get("nom") or top[0],
+                                      "part": _r(top[1] / total * 100, 1)} if top and total else None,
+                "lignes_equivalentes": _r(1 / hhi, 1) if hhi else None,
+                "zones": split("zone"), "secteurs": split("secteur"), "tailles": split("taille")}
+
     def credits(self) -> list[dict]:
         out = []
         cr = self.t.get("credits", pd.DataFrame())

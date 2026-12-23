@@ -1,6 +1,7 @@
 import { useApi, useApp, fmtEur, fmtPct, periodLong, colorOf } from '../lib.js'
+import { Link } from 'react-router-dom'
 import { PeriodChips, Empty, ErrorBox } from '../components/ui.jsx'
-import { CompareChart, Donut, MonthBars } from '../components/charts.jsx'
+import { CompareChart, Donut, MonthBars, FeesChart, BarList } from '../components/charts.jsx'
 
 export default function Analyse() {
   const { period, status } = useApp()
@@ -24,6 +25,9 @@ export default function Analyse() {
             </div>
             <CompareChart data={p.serie} indexName={p.indice} />
           </section>
+
+          <Fees />
+          <Diversification />
 
           <section className="card">
             <div className="card-title"><h2>Performance par classe d'actifs</h2><span className="muted small">évolution des cours {periodLong(period)}, pondérée par tes quantités</span></div>
@@ -57,5 +61,66 @@ export default function Analyse() {
         </div>
       )}
     </>
+  )
+}
+
+const LEVELS = { 'élevé': ['#dc3c3d', '!'], moyen: ['#fbb315', '~'], faible: ['#0aac23', '✓'] }
+
+function Fees() {
+  const { data: f } = useApi('/api/fees')
+  if (!f) return null
+  if (!f.lignes.length) return (
+    <section className="card"><h2>Scanner de frais</h2>
+      <p className="muted small" style={{ margin: 0 }}>Renseigne les frais de tes supports (colonne TER_% de l'onglet Supports) et de tes enveloppes (frais_enveloppe_% dans Comptes) pour voir ce qu'ils te coûtent.</p></section>)
+  return (
+    <section className="card">
+      <div className="card-title"><h2>Scanner de frais</h2><span className="muted small">sur {fmtEur(f.capital)} de placements, sans nouveaux versements</span></div>
+      <div className="kpis" style={{ marginBottom: 16 }}>
+        <div className="kpi"><div className="muted small">Frais par an</div><div className="v num">{fmtEur(f.frais_annuels)}</div><div className="muted small">soit {fmtPct(f.taux_moyen, false)} par an</div></div>
+        <div className="kpi"><div className="muted small">Coût sur {f.annees} ans</div><div className="v num">{fmtEur(f.cout_total)}</div><div className="muted small">à {fmtPct(f.rendement_suppose, false)} de rendement par an</div></div>
+        {f.repere != null && <div className="kpi"><div className="muted small">Économie possible</div><div className="v num">{fmtEur(f.economie_possible)}</div><div className="muted small">si chaque support coûtait au plus {fmtPct(f.repere, false)}</div></div>}
+      </div>
+      <FeesChart data={f.projection} />
+      <div className="table-wrap" style={{ marginTop: 12 }}>
+        <table className="data">
+          <thead><tr><th>Support</th><th className="hide-sm">Compte</th><th className="r hide-sm">Valeur</th><th className="r">Frais</th><th className="r">Par an</th><th className="r hide-sm">Sur {f.annees} ans</th><th>Niveau</th></tr></thead>
+          <tbody>{f.lignes.map((l, i) => {
+            const [c, ic] = LEVELS[l.niveau] || ['#9c9c9c', '•']
+            return (
+              <tr key={i}>
+                <td><div style={{ fontWeight: 600 }}>{l.support}</div><div className="muted small">{l.economie_possible ? `${fmtEur(l.economie_possible)} économisables sur ${f.annees} ans` : l.isin || 'Frais du contrat'}</div></td>
+                <td className="hide-sm"><Link to={`/compte/${encodeURIComponent(l.compte_id)}`}>{l.compte}</Link></td>
+                <td className="r hide-sm">{fmtEur(l.valeur)}</td>
+                <td className="r">{fmtPct(l.taux, false)}</td>
+                <td className="r">{fmtEur(l.frais_annuels)}</td>
+                <td className="r hide-sm">{fmtEur(l[`cout_${f.annees}_ans`])}</td>
+                <td><span className="level"><i style={{ background: c }} /><span aria-hidden="true" style={{ color: c }}>{ic}</span>{l.niveau}</span></td>
+              </tr>)
+          })}</tbody>
+        </table>
+      </div>
+      <p className="muted small" style={{ marginBottom: 0 }}>Repères de l'app : un support est « élevé » à partir de 0,5 % par an, une enveloppe à partir de 0,6 %.</p>
+    </section>
+  )
+}
+
+function Diversification() {
+  const { data: d } = useApi('/api/diversification')
+  if (!d || !d.lignes) return null
+  return (
+    <section className="card">
+      <div className="card-title"><h2>Diversification</h2><span className="muted small">placements cotés uniquement, {fmtEur(d.total)}</span></div>
+      <div className="kpis" style={{ marginBottom: 16 }}>
+        <div className="kpi"><div className="muted small">Lignes</div><div className="v num">{d.lignes}</div></div>
+        {d.plus_grosse_ligne && <div className="kpi"><div className="muted small">Plus grosse ligne</div><div className="v num">{d.plus_grosse_ligne.part.toLocaleString('fr-FR')} %</div><div className="muted small">{d.plus_grosse_ligne.nom}</div></div>}
+        <div className="kpi"><div className="muted small">Lignes équivalentes</div><div className="v num">{d.lignes_equivalentes?.toLocaleString('fr-FR')}</div><div className="muted small">nombre de lignes de même poids qui donnerait la même concentration</div></div>
+      </div>
+      <div className="grid3">
+        <div><h3 className="small muted">Par zone</h3><BarList rows={d.zones} /></div>
+        <div><h3 className="small muted">Par secteur</h3><BarList rows={d.secteurs} /></div>
+        <div><h3 className="small muted">Par taille</h3><BarList rows={d.tailles} /></div>
+      </div>
+      <p className="muted small" style={{ marginBottom: 0 }}>Calculé avec la zone, le secteur et la taille de chaque support (onglet Supports). Un ETF monde compte en entier dans « Monde ».</p>
+    </section>
   )
 }
