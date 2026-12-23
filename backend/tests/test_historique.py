@@ -1,3 +1,4 @@
+import pandas as pd
 import datetime as dt
 
 import pytest
@@ -29,9 +30,20 @@ def test_past_balance_rebuilt_from_operations():
     assert o["variation"]["variation"] == -100 and o["origine"]["epargne"] == -100 and o["origine"]["bourse"] == 0
 
 
-def test_curve_starts_when_every_account_is_known():
+def test_curve_goes_back_as_far_as_any_account():
+    """Un compte repris en route ne coupe plus l'historique des autres, et n'invente ni gain ni versement."""
+    full = Engine(base(), today=T)
     e = Engine(base(reprise_au=D(2026, 11, 10)), today=T)
-    assert e.start.date() == D(2026, 11, 10) and e.accounts["C"].value.iloc[0] == 1100
+    assert e.start == full.start and e.accounts["C"].value.iloc[0] == full.accounts["C"].value.iloc[0]
+    p = next(a for a in e.accounts.values() if a.kind == "operations")
+    assert p.value.iloc[0] == p.value["2026-11-10"] and p.history == "reprise"
+    assert e.inv_start == pd.Timestamp("2026-11-10")
+    s = e.summary("net", "TOUT")
+    assert s["debut"] == full.start.date().isoformat() and s["performance"]["debut"] == "2026-11-10"
+    assert s["reprises"][0]["date"] == "2026-11-10"
+    assert s["origine"]["bourse"] == e.holdings("TOUT")["gain_periode"] == e.account_detail(p.id, "TOUT")["plus_value"]
+    assert e.holdings("TOUT")["verse"] == full.holdings("TOUT")["verse"]
+    assert e.monthly_report("2026-10")["bourse"] is None
 
 
 def test_two_balances_not_explained_are_not_bridged():
@@ -54,3 +66,9 @@ def test_todays_balance_is_always_the_banks():
     t["soldes"] = tables(soldes=[{"date": D(2026, 12, 1), "id_compte": "C", "solde": 800.0}])["soldes"]
     v = Engine(t, today=T).accounts["C"].value
     assert v.iloc[-1] == 800 and v["2026-11-09"] == 1300
+
+
+def test_average_ignores_months_before_the_takeover():
+    t = base(reprise_au=D(2026, 9, 1))
+    t["mouvements"].loc[len(t["mouvements"])] = {"date": D(2026, 5, 1), "id_compte": "C", "libelle": "PRIME", "montant": 9000.0}
+    assert Engine(t, today=T).saving_habits()["mois"] == 2      # octobre et novembre

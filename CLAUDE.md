@@ -25,7 +25,7 @@ App locale perso de suivi de patrimoine, inspirée de Finary, alimentée par les
 
 ## Règles d'affichage
 - Navigation : Synthèse, Patrimoine, Budget (avec Abonnements), Placements (/analyse), Projets (/objectifs), Banques et réglages. Style commun à la fin de styles.css.
-- Patrimoine passé : soldes recalculés à partir des mouvements (`_balance_history`) ; le solde du jour reste celui de la banque. La courbe commence à `reprise_au` si un compte est repris en route.
+- Patrimoine passé : soldes recalculés à partir des mouvements (`_balance_history`) ; le solde du jour reste celui de la banque. La courbe remonte au plus ancien mouvement connu ; un compte repris en route garde sa valeur de `reprise_au` avant cette date (signalé à l'écran), et aucune performance n'est calculée avant `inv_start`.
 - Virements entre ses propres comptes : `recurrents.own_transfer`, jamais des dépenses. Abonnements, calendrier et prévision : `recurrents.py`.
 - Français simple, période toujours précisée, zones tactiles de 44 px, API en `no-store`.
 - Noms affichés des opérations : `engine.label_name` (nom choisi dans `settings.json`, sinon `recurrents.nice`). Règles évidentes de classement : `budget_prevu.EVIDENTS`, jamais prioritaires sur celles de l'utilisateur.
@@ -34,6 +34,8 @@ App locale perso de suivi de patrimoine, inspirée de Finary, alimentée par les
 - Contenu des ETF (pays, secteurs, entreprises) : `compositions.py`, chiffres datés et sourcés, à rafraîchir de temps en temps ; jamais inventés. Fonds inconnu : non compté et signalé. Note de diversification : `engine._look_through`, seuils affichés à l'écran.
 - Répartition visée : `settings.json` (`cible`), prioritaire sur le classeur.
 - Projection (`engine.projection`) : seul l'argent placé suit la Bourse ; valeurs par défaut = moyennes des 12 derniers mois complets (`saving_habits`). Projets créés dans l'app : `settings.json` (`projets`). Bilan du mois : `engine.monthly_report`.
+- Stratégie (`/strategie`, `engine.strategy`) : une poche est un projet avec une part en Bourse voulue (`bourse`, `securiser`, `placements`). L'utilisateur choisit ses règles (`settings.json`, `strategie`), l'app les applique et montre leurs conséquences (`pocket_odds`) ; jamais de conseil de placement ni de part suggérée.
+- Jauges (`/jauges`, `app/poches.py`, `/api/poches`) : montant, date et versement liés, recalcul en direct par `/api/poches/calcul`, qui n'écrit rien ; seul « Enregistrer » modifie `projets` et `plan` dans `settings.json`. `ailleurs` = argent d'une poche hors de Braquet : compte pour le montant visé, jamais pour la part en Bourse ni les soldes.
 - L'Excel est facultatif.
 
 ## Prochaines étapes (V2)

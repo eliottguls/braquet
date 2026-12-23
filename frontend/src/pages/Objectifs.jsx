@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, NavLink } from 'react-router-dom'
 import { api, useApi, useApp, fmtEur, fmtPct, fmtDate, untilLabel, colorOf, DEMO, SLIDERS } from '../lib.js'
 import { Empty, ErrorBox, Repli, Skeleton, Status, Ticks } from '../components/ui.jsx'
 import { GoalChart, FanChart } from '../components/charts.jsx'
 
 const nombre = (v) => Number(String(v).replace(/\s/g, '').replace(',', '.')) || 0
+
+export function ProjetsTabs() {
+  return <nav className="chips" aria-label="Projets">{[['/objectifs', 'Projets'], ['/strategie', 'Stratégie'], ...(DEMO ? [] : [['/jauges', 'Jauges']])].map(([to, l]) => <NavLink key={to} to={to} className={({ isActive }) => 'chip' + (isActive ? ' on' : '')}>{l}</NavLink>)}</nav>
+}
 
 export default function Objectifs() {
   const { status, bump } = useApp()
@@ -18,7 +22,7 @@ export default function Objectifs() {
   const charge = data.epargne_habituelle != null && data.versements > data.epargne_habituelle + 1
   return (
     <>
-      <div className="topbar"><h1>Projets</h1><Link to="/bilan" className="btn">Bilan du mois</Link></div>
+      <div className="topbar"><h1>Projets</h1><ProjetsTabs /><Link to="/bilan" className="btn">Bilan du mois</Link></div>
       <Avenir />
       <section style={{ marginTop: 36 }}>
         <div className="card-title keep"><h2 className="titre">Tes projets</h2>{!DEMO && form !== 'nouveau' && goals.length > 0 && <button className="btn" onClick={() => setForm('nouveau')}>Ajouter un projet</button>}</div>
@@ -55,7 +59,7 @@ function Projet({ g, edit }) {
   const [open, setOpen] = useState(false)
   return (
     <section className="card">
-      <div className="spread"><span className="grow"><b className="projet-nom"><i style={{ background: colorOf('poche', g.poche) }} />{g.nom}</b><small>{g.date_cible ? `${fmtDate(g.date_cible)}, ${untilLabel(g.date_cible).toLowerCase()}` : 'Sans date'}</small></span><Status statut={g.statut} /></div>
+      <div className="spread"><span className="grow"><b className="projet-nom"><i style={{ background: colorOf('poche', g.poche, g.app) }} />{g.nom}</b><small>{g.date_cible ? `${fmtDate(g.date_cible)}, ${untilLabel(g.date_cible).toLowerCase()}` : 'Sans date'}</small></span><Status statut={g.statut} /></div>
       <Ticks pct={g.progression} />
       <div className="spread"><b className="num">{fmtEur(g.actuel)}</b><span className="muted num">{g.cible != null ? `sur ${fmtEur(g.cible)}, ${Math.round(g.progression)} %` : ''}</span></div>
       <p style={{ margin: '10px 0 4px' }}>{phrase(g)}</p>
@@ -74,14 +78,15 @@ function Projet({ g, edit }) {
   )
 }
 
-function Formulaire({ p, comptes, done, cancel }) {
-  const [v, setV] = useState({ nom: p?.nom || '', cible: p?.cible ?? '', date: p?.date || '', versement: p?.versement || '', reserve: p?.reserve || '', suivi: p?.comptes?.length ? 'comptes' : 'reserve', comptes: p?.comptes || [] })
+export function Formulaire({ p, comptes, done, cancel, nom = '' }) {
+  const [v, setV] = useState({ nom: p?.nom || nom, cible: p?.cible ?? '', date: p?.date || '', versement: p?.versement || '', reserve: p?.reserve || '', suivi: p?.comptes?.length ? 'comptes' : 'reserve', comptes: p?.comptes || [], placements: p?.placements || '', ailleurs: p?.ailleurs || '', bourse: p?.bourse ?? '', securiser: p?.securiser || '' })
   const [err, setErr] = useState(null)
   const [suppr, setSuppr] = useState(false)
   const set = (k) => (e) => setV({ ...v, [k]: e.target.value })
   const save = async (e) => {
     e.preventDefault(); setErr(null)
-    const body = { id: p?.id, nom: v.nom, cible: nombre(v.cible), date: v.date || null, versement: nombre(v.versement), reserve: v.suivi === 'reserve' ? nombre(v.reserve) : 0, comptes: v.suivi === 'comptes' ? v.comptes : [] }
+    const body = { id: p?.id, nom: v.nom, cible: nombre(v.cible) || null, date: v.date || null, versement: nombre(v.versement), ailleurs: nombre(v.ailleurs), reserve: v.suivi === 'reserve' ? nombre(v.reserve) : 0, comptes: v.suivi === 'comptes' ? v.comptes : [],
+      placements: v.suivi === 'reserve' ? nombre(v.placements) : 0, bourse: String(v.bourse).trim() === '' ? null : nombre(v.bourse), securiser: nombre(v.securiser) }
     try { await api('/api/projets', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }); done() } catch (x) { setErr(x) }
   }
   const retirer = async () => { try { await api(`/api/projets/${p.id}`, { method: 'DELETE' }); done() } catch (x) { setErr(x) } }
@@ -91,16 +96,24 @@ function Formulaire({ p, comptes, done, cancel }) {
       <h2>{p ? 'Modifier le projet' : 'Nouveau projet'}</h2>
       <div className="champs">
         <label>Nom<input className="input" required maxLength={60} value={v.nom} onChange={set('nom')} /></label>
-        <label>Montant visé, en euros<input className="input num" required inputMode="decimal" value={v.cible} onChange={set('cible')} /></label>
+        <label>Montant visé, en euros (facultatif)<input className="input num" inputMode="decimal" value={v.cible} onChange={set('cible')} /></label>
         <label>Pour quand (facultatif)<input className="input" type="date" min={demain} value={v.date} onChange={set('date')} /></label>
         <label>Mis de côté par mois, en euros<input className="input num" inputMode="decimal" value={v.versement} onChange={set('versement')} /></label>
       </div>
       <fieldset><legend>Ce que tu as déjà</legend>
-        <label className="radio"><input type="radio" name="suivi" checked={v.suivi === 'reserve'} onChange={() => setV({ ...v, suivi: 'reserve' })} />Un montant que je réserve</label>
-        {v.suivi === 'reserve' && <input className="input num" inputMode="decimal" aria-label="Montant réservé, en euros" placeholder="0 €" value={v.reserve} onChange={set('reserve')} />}
+        <label className="radio"><input type="radio" name="suivi" checked={v.suivi === 'reserve'} onChange={() => setV({ ...v, suivi: 'reserve' })} />Une partie de mon argent</label>
+        {v.suivi === 'reserve' && <div className="champs">
+          <label>Sur tes comptes et livrets, en euros<input className="input num" inputMode="decimal" placeholder="0" value={v.reserve} onChange={set('reserve')} /></label>
+          <label>Part de tes placements, en %<input className="input num" inputMode="decimal" placeholder="0" value={v.placements} onChange={set('placements')} /></label></div>}
         <label className="radio"><input type="radio" name="suivi" checked={v.suivi === 'comptes'} onChange={() => setV({ ...v, suivi: 'comptes' })} />Tout l'argent d'un compte</label>
         {v.suivi === 'comptes' && comptes.map((c) => <label key={c.id} className="radio sous"><input type="checkbox" checked={v.comptes.includes(c.id)} onChange={(e) => setV({ ...v, comptes: e.target.checked ? [...v.comptes, c.id] : v.comptes.filter((x) => x !== c.id) })} />{c.nom} ({fmtEur(c.valeur)})</label>)}
+        <div className="champs"><label>Gardé ailleurs, hors de Braquet, en euros (PEE, PER…)<input className="input num" inputMode="decimal" placeholder="0" value={v.ailleurs} onChange={set('ailleurs')} /></label></div>
       </fieldset>
+      <fieldset><legend>Ta stratégie (facultatif)</legend>
+        <div className="champs">
+          <label>Part en Bourse voulue, en %<input className="input num" inputMode="decimal" placeholder="Pas encore choisi" value={v.bourse} onChange={set('bourse')} /></label>
+          <label>Sortir de la Bourse sur les dernières années<select className="select" value={v.securiser || 0} onChange={set('securiser')}>{[0, 1, 2, 3, 5, 8, 10].map((n) => <option key={n} value={n}>{n === 0 ? 'Non' : n === 1 ? 'La dernière année' : `Les ${n} dernières années`}</option>)}</select></label>
+        </div></fieldset>
       <ErrorBox error={err} />
       <div className="row"><button className="btn primary" disabled={v.suivi === 'comptes' && !v.comptes.length}>{p ? 'Enregistrer' : 'Créer le projet'}</button><button type="button" className="btn" onClick={cancel}>Annuler</button>
         {p && (suppr ? <button type="button" className="btn danger" onClick={retirer}>Oui, supprimer « {p.nom} »</button> : <button type="button" className="class-btn" onClick={() => setSuppr(true)}>Supprimer</button>)}</div>
