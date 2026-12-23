@@ -19,7 +19,7 @@ from pydantic import BaseModel, Field
 
 from . import db, prices
 from .engine import Engine, PERIODS
-from . import acces, banque, budget_prevu, poches, releves
+from . import acces, banque, budget_prevu, poches, releves, soldes
 from . import positions as portefeuille
 from .importer import read_workbook
 
@@ -418,6 +418,60 @@ def solde_add(body: SoldeBody):
     banque.merge_csv(app_dir() / cid / "saisie-soldes.csv",
                      [{"date": dt.date.today().isoformat(), "solde": f"{body.solde:.2f}"}], "date", ["date", "solde"])
     return {"id_compte": cid, "import": _reimport()}
+
+
+@app.get("/api/soldes")
+def soldes_list():
+    return {"comptes": soldes.lister(app_dir())}
+
+
+class SaisieBody(BaseModel):
+    date: dt.date
+    solde: float = Field(ge=-1e9, le=1e9, allow_inf_nan=False)
+    ancienne: dt.date | None = None
+
+
+def _dossier_saisie(cid: str) -> Path:
+    if cid not in {c["id_compte"] for c in soldes.lister(app_dir())}:       # jamais un chemin venu de la page
+        raise HTTPException(404, "Aucun solde saisi à la main pour ce compte.")
+    return app_dir() / cid
+
+
+def _relire_ou_restaurer(dossier: Path, copie: Path) -> None:
+    try:
+        ok = _reimport()["ok"]
+    except HTTPException:
+        soldes.restaurer(dossier, copie)
+        raise
+    if not ok:
+        soldes.restaurer(dossier, copie)
+        raise HTTPException(400, "Tes données n'ont pas pu être relues : rien n'a été changé.")
+
+
+@app.post("/api/soldes/{cid}")
+def solde_edit(cid: str, body: SaisieBody):
+    d = _dossier_saisie(cid)
+    if body.date > dt.date.today():
+        raise HTTPException(400, "Choisis une date passée, ou aujourd'hui.")
+    try:
+        copie = soldes.enregistrer(d, db.DATA_DIR / "corbeille", body.date.isoformat(), body.solde, body.ancienne and body.ancienne.isoformat())
+    except KeyError:
+        raise HTTPException(404, "Ce solde n'existe plus : recharge la page.") from None
+    except ValueError:
+        raise HTTPException(409, "Il y a déjà un solde à cette date : corrige-le plutôt.") from None
+    _relire_ou_restaurer(d, copie)
+    return {"ok": True}
+
+
+@app.delete("/api/soldes/{cid}/{date}")
+def solde_delete(cid: str, date: dt.date):
+    d = _dossier_saisie(cid)
+    try:
+        copie, compte = soldes.supprimer(d, db.DATA_DIR / "corbeille", date.isoformat())
+    except KeyError:
+        raise HTTPException(404, "Ce solde n'existe plus : recharge la page.") from None
+    _relire_ou_restaurer(d, copie)
+    return {"ok": True, "compte_supprime": compte}
 
 
 @app.delete("/api/banque/sessions/{session_id}")

@@ -36,6 +36,7 @@ App locale perso de suivi de patrimoine, inspirée de Finary, alimentée par les
 - Projection (`engine.projection`) : seul l'argent placé suit la Bourse ; valeurs par défaut = moyennes des 12 derniers mois complets (`saving_habits`). Projets créés dans l'app : `settings.json` (`projets`). Bilan du mois : `engine.monthly_report`.
 - Stratégie (`/strategie`, `engine.strategy`) : une poche est un projet avec une part en Bourse voulue (`bourse`, `securiser`, `placements`). L'utilisateur choisit ses règles (`settings.json`, `strategie`), l'app les applique et montre leurs conséquences (`pocket_odds`) ; jamais de conseil de placement ni de part suggérée.
 - Jauges (`/jauges`, `app/poches.py`, `/api/poches`) : montant, date et versement liés, recalcul en direct par `/api/poches/calcul`, qui n'écrit rien ; seul « Enregistrer » modifie `projets` et `plan` dans `settings.json`. `ailleurs` = argent d'une poche hors de Braquet : compte pour le montant visé, jamais pour la part en Bourse ni les soldes.
+- Soldes saisis à la main (`app/soldes.py`, `/api/soldes`, Patrimoine > Soldes saisis) : `saisie-soldes.csv` par compte ; copie dans `data/corbeille` avant chaque correction ou suppression.
 - L'Excel est facultatif.
 
 ## Prochaines étapes (V2)

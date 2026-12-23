@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { api, useApi, useApp, fmtDate, DEMO } from '../lib.js'
 import { ErrorBox } from '../components/ui.jsx'
 
@@ -206,6 +206,7 @@ function Solde({ run, busy, done }) {
         <input className="input bank-select" inputMode="decimal" aria-label="Solde du jour en euros" placeholder="Solde du jour en €" value={solde} onChange={(e) => setSolde(e.target.value)} />
         <button className="btn" disabled={busy || !etab.trim() || !solde.trim() || Number.isNaN(n)} onClick={go}>Enregistrer le solde</button>
       </div>
+      <p className="small" style={{ marginBottom: 0 }}><Link to="/patrimoine?vue=soldes" className="sec-link">Voir et corriger mes soldes saisis</Link></p>
     </section>
   )
 }
