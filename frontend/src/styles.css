@@ -59,7 +59,7 @@ button { font: inherit; color: inherit; }
 .icon-btn[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .icon-btn svg { width: 20px; height: 20px; }
 .select { background: var(--surface); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 7px 10px; font-size: 14px; font-weight: 600; }
-.btn { border: 1px solid var(--border); background: var(--surface-2); border-radius: 8px; padding: 8px 14px; cursor: pointer; font-weight: 600; }
+.btn { border: 1px solid var(--border); background: var(--surface-2); border-radius: 8px; padding: 8px 14px; cursor: pointer; font-weight: 600; white-space: nowrap; }
 .btn:hover { border-color: var(--text-2); }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .btn:disabled { opacity: .5; cursor: default; }

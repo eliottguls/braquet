@@ -977,7 +977,9 @@ class Engine:
             if cat is None or (isinstance(cat, float) and math.isnan(cat)) or not str(cat).strip():
                 low = lib.lower()
                 hit = next(((c, sc) for k, c, sc in rules if k and k in low), None)
-                cat, sub = hit if hit else ("À catégoriser", None)
+                bank = r.get("categorie_banque")
+                bank = str(bank).strip() if bank is not None and not (isinstance(bank, float) and math.isnan(bank)) else ""
+                cat, sub = hit if hit else ((bank, None) if bank else ("À catégoriser", None))
             rows.append({"date": pd.Timestamp(r["date"]), "id_compte": r.get("id_compte"), "libelle": lib,
                          "montant": float(r["montant"]), "categorie": cat, "sous_categorie": sub})
         df = pd.DataFrame(rows)

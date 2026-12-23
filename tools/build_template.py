@@ -395,6 +395,7 @@ notes = [
     "• Valeurs_manuelles : avec un isin, valeur = prix d'une part (valeur liquidative) ; sans isin, valeur = valeur totale du compte à cette date, lue sur le relevé.",
     "• Opérations : si tu ne saisis que tes achats, l'app compte automatiquement les versements qui les ont financés.",
     "• Pourcentages en fraction : 1,7 % s'écrit 0,017 (le format % de la cellule l'affiche 1,70 %).",
+    "• Relevés CSV : dépose les exports de ta banque dans un dossier « Relevés » à côté de ce fichier, un sous-dossier par id_compte (ex. Relevés/COURANT). Ils s'ajoutent à Mouvements ou Opérations à chaque import, sans doublon.",
 ]
 for i, n in enumerate(notes):
     ws[f"A{r + 2 + i}"] = n

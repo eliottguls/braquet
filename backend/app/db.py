@@ -40,6 +40,11 @@ def _init(c):
     for key, spec in SPECS.items():
         cols = ", ".join(f'"{name}" {_sqltype(typ)}' for name, _a, typ, _r in spec["cols"])
         c.execute(f'CREATE TABLE IF NOT EXISTS "t_{key}" ({cols})')
+        # base créée par une version plus ancienne : on ajoute les colonnes apparues depuis
+        have = {r[0] for r in c.execute(f'DESCRIBE "t_{key}"').fetchall()}
+        for name, _a, typ, _r in spec["cols"]:
+            if name not in have:
+                c.execute(f'ALTER TABLE "t_{key}" ADD COLUMN "{name}" {_sqltype(typ)}')
 
 
 def _sqltype(typ):
@@ -72,7 +77,8 @@ def save_import(tables: dict[str, pd.DataFrame], filename: str, sha: str, report
                     frame = _frame_for(key, tables.get(key, pd.DataFrame()))
                     c.register("tmp_frame", frame)
                     c.execute(f'DELETE FROM "t_{key}"')
-                    c.execute(f'INSERT INTO "t_{key}" SELECT * FROM tmp_frame')
+                    names = ", ".join(f'"{n}"' for n in frame.columns)
+                    c.execute(f'INSERT INTO "t_{key}" ({names}) SELECT {names} FROM tmp_frame')
                     c.unregister("tmp_frame")
             c.execute("INSERT INTO imports VALUES (?, ?, ?, ?, ?, ?)",
                       [new_id, dt.datetime.now(), filename, sha, report["ok"],
