@@ -52,6 +52,9 @@ periods = ["7J", "1M", "YTD", "1A", "TOUT"]
 urls = ["/api/status", "/api/goals", "/api/imports", "/api/credits", "/api/fees", "/api/diversification"]
 urls += [f"/api/summary?view={v}&period={p}" for v in ("net", "brut", "financier") for p in periods]
 urls += [f"/api/{e}?period={p}" for e in ("accounts", "positions", "analysis") for p in periods]
+urls += ["/api/budget"]
+mois = sorted({d.strftime("%Y-%m") for d in tables["mouvements"]["date"] if d})
+urls += [f"/api/budget?mois={m}" for m in mois]
 ids = [r["id_compte"] for r in tables["comptes"].to_dict("records")]
 urls += [f"/api/accounts/{i}?period={p}" for i in ids for p in periods]
 

@@ -1,6 +1,6 @@
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Line, LineChart, Pie, PieChart,
-  ResponsiveContainer, Tooltip, XAxis, YAxis, ReferenceLine,
+  ResponsiveContainer, Sankey, Tooltip, XAxis, YAxis, ReferenceLine,
 } from 'recharts'
 import { fmtDate, fmtEur, fmtMonth, fmtPct, colorOf } from '../lib.js'
 
@@ -223,5 +223,79 @@ export function BarList({ rows }) {
         </div>
       ))}
     </div>
+  )
+}
+
+export function TrendBars({ data, height = 220 }) {
+  if (!data?.length) return null
+  return (
+    <>
+      <div className="legend" style={{ marginBottom: 8 }}>
+        <span><i className="box" style={{ background: '#0aac23' }} />Revenus</span>
+        <span><i className="box" style={{ background: '#e76624' }} />Dépenses</span>
+        <span><i className="box" style={{ background: '#d28e05' }} />Épargne</span>
+      </div>
+      <ResponsiveContainer width="100%" height={height}>
+        <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={2}>
+          <CartesianGrid vertical={false} stroke={GRID} />
+          <XAxis dataKey="mois" tickFormatter={(m) => fmtMonth(m + '-01')} tick={tick} axisLine={{ stroke: AXIS }} tickLine={false} interval="preserveStartEnd" minTickGap={20} />
+          <YAxis orientation="right" tick={tick} tickFormatter={kEur} axisLine={false} tickLine={false} width={56} />
+          <Tooltip cursor={{ fill: 'rgba(255,255,255,0.04)' }} content={({ active, payload }) => (
+            <Tip active={active} payload={payload} rows={(p) => [
+              ...p.map((x) => ({ color: x.fill, value: fmtEur(x.value), name: { revenus: 'Revenus', depenses: 'Dépenses', epargne: 'Épargne' }[x.dataKey] })),
+              { name: fmtMonth(p[0].payload.mois + '-01') }]} />)} />
+          <Bar dataKey="revenus" fill="#0aac23" radius={[4, 4, 0, 0]} maxBarSize={14} isAnimationActive={false} />
+          <Bar dataKey="depenses" fill="#e76624" radius={[4, 4, 0, 0]} maxBarSize={14} isAnimationActive={false} />
+          <Bar dataKey="epargne" fill="#d28e05" radius={[4, 4, 0, 0]} maxBarSize={14} isAnimationActive={false} />
+        </BarChart>
+      </ResponsiveContainer>
+    </>
+  )
+}
+
+function SankeyNode({ x, y, width, height, payload, containerWidth }) {
+  const name = payload.name
+  const color = name === 'Budget du mois' ? '#9c9c9c' : payload.depth === 0 ? '#0aac23' : colorOf('budget', name)
+  const right = x + width + 6 < containerWidth - 80
+  // sur téléphone, le nom et le montant passent sur deux lignes pour tenir entre deux colonnes
+  const narrow = containerWidth < 560
+  const label = narrow && name === 'Budget du mois' ? 'Budget' : name
+  const lx = right ? x + width + 6 : x - 6
+  const cy = y + height / 2
+  return (
+    <g>
+      <rect x={x} y={y} width={width} height={Math.max(2, height)} rx={2} fill={color} />
+      {height > 9 && (narrow && payload.depth < 2 ? (
+        <text x={lx} y={cy - 3} textAnchor={right ? 'start' : 'end'} fontSize={11.5} fill="#efefef">
+          {label}<tspan x={lx} dy={15} fill="#9c9c9c">{fmtEur(payload.value)}</tspan>
+        </text>
+      ) : (
+        <text x={lx} y={cy + 4} textAnchor={right ? 'start' : 'end'} fontSize={11.5} fill="#efefef">
+          {label} <tspan fill="#9c9c9c">{fmtEur(payload.value)}</tspan>
+        </text>
+      ))}
+    </g>
+  )
+}
+
+export function BudgetSankey({ data, height = 340 }) {
+  if (!data?.links?.length) return <div className="muted small">Pas de flux ce mois-ci.</div>
+  return (
+    <ResponsiveContainer width="100%" height={height}>
+      <SankeyInner data={data} />
+    </ResponsiveContainer>
+  )
+}
+
+// ResponsiveContainer passe la largeur mesurée : les étiquettes s'adaptent à l'écran
+function SankeyInner({ data, width = 800, height = 340 }) {
+  const narrow = width < 560
+  return (
+    <Sankey width={width} height={height} data={data} nodePadding={14} nodeWidth={8} iterations={32}
+      margin={{ top: 8, right: narrow ? 122 : 130, bottom: 8, left: 8 }}
+      link={{ stroke: '#338ced', strokeOpacity: 0.18 }} node={(props) => <SankeyNode {...props} containerWidth={width} />}>
+      <Tooltip content={({ active, payload }) => active && payload?.[0] ? (
+        <div className="tooltip"><span className="v num">{fmtEur(payload[0].value)}</span> <span className="muted">{payload[0].name}</span></div>) : null} />
+    </Sankey>
   )
 }

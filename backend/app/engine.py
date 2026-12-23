@@ -958,6 +958,125 @@ class Engine:
                 "lignes_equivalentes": _r(1 / hhi, 1) if hhi else None,
                 "zones": split("zone"), "secteurs": split("secteur"), "tailles": split("taille")}
 
+    # ------------------------------------------------------------------ budget
+    INTERNAL = {"virement interne"}
+    SAVINGS = {"épargne", "epargne"}
+
+    def _budget_frame(self) -> pd.DataFrame:
+        mv = self.t.get("mouvements", pd.DataFrame())
+        if not len(mv):
+            return pd.DataFrame(columns=["date", "id_compte", "libelle", "montant", "categorie", "sous_categorie", "mois"])
+        rules = [(str(r["mot_cle"]).lower(), r["categorie"], r.get("sous_categorie"))
+                 for r in self.t.get("regles", pd.DataFrame()).to_dict("records") if r.get("mot_cle") and r.get("categorie")]
+        rows = []
+        for r in mv.to_dict("records"):
+            if r.get("date") is None or r.get("montant") is None:
+                continue
+            lib = str(r.get("libelle") or "")
+            cat, sub = r.get("categorie"), None
+            if cat is None or (isinstance(cat, float) and math.isnan(cat)) or not str(cat).strip():
+                low = lib.lower()
+                hit = next(((c, sc) for k, c, sc in rules if k and k in low), None)
+                cat, sub = hit if hit else ("À catégoriser", None)
+            rows.append({"date": pd.Timestamp(r["date"]), "id_compte": r.get("id_compte"), "libelle": lib,
+                         "montant": float(r["montant"]), "categorie": cat, "sous_categorie": sub})
+        df = pd.DataFrame(rows)
+        df["mois"] = df["date"].dt.strftime("%Y-%m")
+        return df
+
+    @staticmethod
+    def _norm_label(lib: str) -> str:
+        import re
+        t = re.sub(r"[0-9/.:*#-]+", " ", lib.lower())
+        t = re.sub(r"\b(prlv|prelevement|sepa|cb|carte|vir|virement|du|le|la)\b", " ", t)
+        return " ".join(t.split())
+
+    def subscriptions(self, df: pd.DataFrame) -> list[dict]:
+        """Prélèvements récurrents : même libellé, montant stable, environ un mois d'écart, au moins 3 fois."""
+        out = []
+        dep = df[df["montant"] < 0]
+        if "nature" in dep:
+            dep = dep[dep["nature"] == "depense"]
+        dep = dep.copy()
+        if not len(dep):
+            return out
+        dep["cle"] = dep["libelle"].map(self._norm_label)
+        for key, g in dep.groupby("cle"):
+            if len(g) < 3 or not key:
+                continue
+            g = g.sort_values("date")
+            gaps = g["date"].diff().dt.days.dropna()
+            amounts = g["montant"].abs()
+            if not (25 <= gaps.median() <= 35) or amounts.std(ddof=0) > 0.15 * amounts.mean():
+                continue
+            last = g["date"].iloc[-1]
+            if (self.today - last).days > 45:
+                continue
+            out.append({"nom": g["libelle"].iloc[-1], "categorie": g["categorie"].iloc[-1],
+                        "montant_mensuel": _r(float(amounts.iloc[-3:].median())),
+                        "dernier": last.date().isoformat(),
+                        "prochain": (last + pd.Timedelta(days=int(round(gaps.median())))).date().isoformat(),
+                        "occurrences": int(len(g))})
+        return sorted(out, key=lambda x: -(x["montant_mensuel"] or 0))
+
+    def budget(self, mois: str | None = None) -> dict:
+        df = self._budget_frame()
+        if not len(df):
+            return {"mois": None, "mois_disponibles": [], "vide": True}
+        months = sorted(df["mois"].unique())
+        with_income = sorted(df.loc[df["montant"] > 0, "mois"].unique())
+        mois = mois if mois in months else (with_income[-1] if with_income else months[-1])
+        cat_low = df["categorie"].str.lower()
+        df["nature"] = np.where(cat_low.isin(self.INTERNAL), "interne",
+                                np.where(cat_low.isin(self.SAVINGS), "epargne",
+                                         np.where(df["montant"] >= 0, "revenu", "depense")))
+
+        def totals(g):
+            rev = float(g.loc[g["nature"] == "revenu", "montant"].sum())
+            dep = float(-g.loc[g["nature"] == "depense", "montant"].sum())
+            epa = float(-g.loc[g["nature"] == "epargne", "montant"].sum())
+            return rev, dep, epa
+
+        m = df[df["mois"] == mois]
+        rev, dep, epa = totals(m)
+        cats = []
+        dm = m[m["nature"] == "depense"]
+        for c, g in dm.groupby("categorie"):
+            val = float(-g["montant"].sum())
+            subs = [{"nom": k, "montant": _r(float(-x["montant"].sum()))} for k, x in g.groupby(g["sous_categorie"].fillna("Autre"))]
+            cats.append({"nom": c, "valeur": _r(val), "part": _r(val / dep * 100, 1) if dep else None,
+                         "transactions": int(len(g)), "sous_categories": sorted(subs, key=lambda x: -x["montant"])})
+        cats.sort(key=lambda x: -(x["valeur"] or 0))
+        incomes = [{"nom": c, "valeur": _r(float(g["montant"].sum()))} for c, g in m[m["nature"] == "revenu"].groupby("categorie")]
+        # flux : revenus -> budget -> dépenses, épargne, reste
+        nodes = [{"name": i["nom"]} for i in incomes] + [{"name": "Budget du mois"}]
+        hub = len(nodes) - 1
+        links = [{"source": k, "target": hub, "value": i["valeur"]} for k, i in enumerate(incomes) if i["valeur"] and i["valeur"] > 0]
+        outs = [(c["nom"], c["valeur"]) for c in cats] + ([("Épargne", _r(epa))] if epa > 0.005 else [])
+        rest = rev - dep - epa
+        if rest > 0.005:
+            outs.append(("Reste", _r(rest)))
+        for name, val in outs:
+            nodes.append({"name": name})
+            links.append({"source": hub, "target": len(nodes) - 1, "value": val})
+        trend = []
+        for mo in months[-12:]:
+            r_, d_, e_ = totals(df[df["mois"] == mo])
+            trend.append({"mois": mo, "revenus": _r(r_), "depenses": _r(d_), "epargne": _r(e_)})
+        tx = m.sort_values("date", ascending=False)
+        subs = self.subscriptions(df)
+        return {"mois": mois, "mois_disponibles": months, "vide": False,
+                "revenus": _r(rev), "depenses": _r(dep), "epargne": _r(epa), "restant": _r(rev - dep),
+                "taux_epargne": _r(epa / rev * 100, 1) if rev > 0 else None,
+                "categories": cats, "revenus_detail": incomes,
+                "flux": {"nodes": nodes, "links": links} if links else None,
+                "tendance": trend,
+                "abonnements": subs, "abonnements_total": _r(sum(x["montant_mensuel"] or 0 for x in subs)),
+                "a_categoriser": int((m["categorie"] == "À catégoriser").sum()),
+                "transactions": [{"date": r["date"].date().isoformat(), "libelle": r["libelle"], "categorie": r["categorie"],
+                                  "sous_categorie": r["sous_categorie"], "montant": _r(r["montant"]), "nature": r["nature"]}
+                                 for r in tx.to_dict("records")]}
+
     def credits(self) -> list[dict]:
         out = []
         cr = self.t.get("credits", pd.DataFrame())

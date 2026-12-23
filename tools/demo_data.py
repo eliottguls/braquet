@@ -113,6 +113,43 @@ def build_demo_workbook(out: Path, prices: dict[str, pd.Series], today: dt.date 
     ])
     _append(wb, "Crédits", [["PRET_AUTO", 8000, 0.045, 48, D(2025, 9, 1), 6.5, "Voiture"]])
 
+    # Budget : mouvements fictifs du compte courant et règles de catégorisation
+    rng = np.random.default_rng(11)
+    mv = []
+    d0 = D(2025, 1, 1)
+    month = d0
+    while month <= today:
+        y, mo = month.year, month.month
+
+        def on(day):
+            return D(y, mo, min(day, 28))
+        mv += [[on(27), "COURANT", "VIR SALAIRE ENTREPRISE DEMO", 2450.0, None],
+               [on(3), "COURANT", "PRLV LOYER AGENCE DEMO", -640.0, None],
+               [on(8), "COURANT", "PRLV ENERGIE DEMO", -round(float(rng.uniform(48, 72)), 2), None],
+               [on(12), "COURANT", "PRLV STREAMING VIDEO DEMO", -13.49, None],
+               [on(19), "COURANT", "PRLV MUSIQUE DEMO", -10.99, None],
+               [on(15), "COURANT", "PRLV FORFAIT MOBILE DEMO", -15.99, None],
+               [on(6), "COURANT", "PRLV CLUB SPORT DEMO", -35.0, None],
+               [on(7), "COURANT", "VIR EPARGNE VERS PEA", -400.0, "Épargne"],
+               [on(2), "COURANT", "CB TRAIN ABONNEMENT", -24.0, None]]
+        for wk in (4, 11, 18, 25):
+            mv.append([on(wk), "COURANT", "CB SUPERMARCHE DEMO", -round(float(rng.uniform(35, 110)), 2), None])
+        for dd in rng.choice(range(1, 28), size=3, replace=False):
+            mv.append([on(int(dd)), "COURANT", "CB RESTAURANT DEMO", -round(float(rng.uniform(14, 48)), 2), None])
+        for dd in (9, 23):
+            mv.append([on(dd), "COURANT", "CB STATION CARBURANT DEMO", -round(float(rng.uniform(45, 70)), 2), None])
+        if mo in (3, 9):
+            mv.append([on(14), "COURANT", "CB MAGASIN VELO DEMO", -round(float(rng.uniform(60, 180)), 2), None])
+        month = D(y + (mo == 12), mo % 12 + 1, 1)
+    mv = [m for m in mv if m[0] <= today]
+    _append(wb, "Mouvements", mv)
+    _append(wb, "Règles", [
+        ["salaire", "Revenus", "Salaire"], ["loyer", "Logement", "Loyer"], ["energie", "Logement", "Énergie"],
+        ["streaming", "Loisirs", "Streaming"], ["musique", "Loisirs", "Streaming"], ["forfait mobile", "Abonnements", "Téléphone"],
+        ["club sport", "Sport", "Club"], ["magasin velo", "Sport", "Matériel"], ["train", "Transport", "Train"],
+        ["carburant", "Transport", "Carburant"], ["supermarche", "Alimentation", "Courses"], ["restaurant", "Alimentation", "Restaurants"],
+    ])
+
     # Hypothèses : valeurs fictives, écrites en dur (pas de formule à recalculer)
     ws = wb["Hypothèses"]
     demo_hyp = {"solde_mensuel_prevu": 1000, "epargne_voiture_budget": 200, "depenses_mensuelles": 1900,

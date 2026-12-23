@@ -61,7 +61,7 @@ export const fmtEur = (v, dec = 0) => (v == null ? '—' : (dec ? eur2 : eur0).f
 export const fmtNum = (v) => (v == null ? '—' : num.format(v))
 export const fmtSigned = (v, dec = 0) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${(dec ? eur2 : eur0).format(Math.abs(v))}`)
 export const fmtPct = (v, signed = true) =>
-  v == null ? '—' : `${signed && v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`
+  v == null ? '—' : `${signed && v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}\u202f%`
 export const fmtDate = (iso, opts = { day: '2-digit', month: '2-digit', year: 'numeric' }) =>
   iso ? new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR', opts) : '—'
 export const fmtMonth = (iso) => fmtDate(iso, { month: 'short', year: 'numeric' })
@@ -88,8 +88,16 @@ const CAT_COLORS = {
   'Comptes bancaires': SERIES[2], Livrets: SERIES[1], "Comptes d'investissement": SERIES[0], 'Assurance-vie': SERIES[3],
   'Épargne retraite et salariale': SERIES[6], Crypto: SERIES[4], Immobilier: SERIES[5], 'Crédits': '#dc3c3d', Autres: '#6f6f6f',
 }
-export const colorOf = (kind, name) =>
-  ({ classe: CLASS_COLORS, poche: POCHE_COLORS, categorie: CAT_COLORS }[kind]?.[name]) || '#6f6f6f'
+const BUDGET_COLORS = {
+  Logement: SERIES[0], Alimentation: SERIES[1], Transport: SERIES[2], Loisirs: SERIES[4], Sport: SERIES[5],
+  Abonnements: SERIES[6], 'Santé': SERIES[7], Revenus: '#0aac23', 'Épargne': SERIES[3], Reste: '#6f6f6f', 'À catégoriser': '#565656',
+}
+// Catégorie inconnue : couleur tirée du nom, donc stable quel que soit son rang
+const hashColor = (name) => SERIES[[...String(name)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % SERIES.length]
+export const colorOf = (kind, name) => {
+  if (kind === 'budget') return BUDGET_COLORS[name] || hashColor(name)
+  return ({ classe: CLASS_COLORS, poche: POCHE_COLORS, categorie: CAT_COLORS }[kind]?.[name]) || '#6f6f6f'
+}
 
 export const STATUS = {
   Atteint: { color: '#0aac23', icon: '✓' },

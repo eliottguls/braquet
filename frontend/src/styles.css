@@ -126,7 +126,9 @@ table.data tr.total td { font-weight: 650; }
 .legend i { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 6px; }
 .legend i.box { width: 10px; height: 10px; border-radius: 2px; }
 
-.mobile-head, .lbl-short { display: none; }
+.mobile-head, .lbl-short, .sm-only { display: none; }
+.month-nav { display: flex; gap: 6px; align-items: center; }
+.month-nav .btn { min-width: 40px; padding: 8px 10px; }
 .donut-row table { min-width: 0; }
 
 .barlist { display: flex; flex-direction: column; gap: 10px; }
@@ -166,6 +168,9 @@ table.data tr.total td { font-weight: 650; }
   .list-row .spark { display: none; }
   .list-row .right .row { flex-wrap: wrap; row-gap: 4px; }
   .hide-sm { display: none; }
+  .sm-only { display: block; }
+  .month-nav { width: 100%; }
+  .month-nav .select { flex: 1; }
   .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   .kpi { padding: 10px 12px; }
   .kpi .v { font-size: 16px; }
