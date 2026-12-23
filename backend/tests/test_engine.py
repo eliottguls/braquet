@@ -185,3 +185,35 @@ def test_dividends_projection_uses_current_quantity():
     assert d["a_venir_12m"] == pytest.approx(40)
     assert d["prochains"][0]["date"] == "2026-06-16"
     assert d["titres"][0]["rendement"] == pytest.approx(40 / 1000 * 100)
+
+
+def test_taxes_by_envelope():
+    t = tables(comptes=[
+        {"id_compte": "PEA", "nom": "PEA", "type": "PEA", "date_ouverture": D(2019, 1, 1)},
+        {"id_compte": "CTO", "nom": "CTO", "type": "CTO"},
+        {"id_compte": "LA", "nom": "Livret A", "type": "Livret A"},
+    ], supports=SUPPORTS, operations=[
+        {"date": D(2026, 1, 2), "id_compte": "PEA", "type": "dépôt", "montant": 1000},
+        {"date": D(2026, 1, 2), "id_compte": "PEA", "type": "achat", "isin": "X1", "quantite": 10, "prix_unitaire": 100, "montant": 1000},
+        {"date": D(2026, 1, 2), "id_compte": "CTO", "type": "dépôt", "montant": 1000},
+        {"date": D(2026, 1, 2), "id_compte": "CTO", "type": "achat", "isin": "X1", "quantite": 10, "prix_unitaire": 100, "montant": 1000},
+    ], soldes=[{"date": D(2026, 1, 2), "id_compte": "LA", "solde": 500}])
+    prices = pd.DataFrame({"ticker": ["X1.PA"] * 2, "date": pd.to_datetime(["2026-01-02", "2026-02-02"]), "close_eur": [100.0, 150.0]})
+    rows = {r["id"]: r for r in Engine(t, prices, today=D(2026, 2, 10)).taxes()["comptes"]}
+    assert rows["PEA"]["plus_value"] == pytest.approx(500)
+    assert rows["PEA"]["impot"] == pytest.approx(500 * 0.186)   # ouvert depuis plus de 5 ans
+    assert rows["CTO"]["impot"] == pytest.approx(500 * 0.314)
+    assert rows["LA"]["impot"] == 0
+
+
+def test_rebalance_fills_gaps_without_selling():
+    t = tables(comptes=COMPTES[:2], supports=SUPPORTS, operations=[
+        {"date": D(2026, 1, 2), "id_compte": "PEA", "type": "achat", "isin": "X1", "quantite": 60, "prix_unitaire": 100, "montant": 6000},
+    ], soldes=[{"date": D(2026, 1, 2), "id_compte": "LA", "solde": 4000}],
+        allocation_cible=[{"classe": "Actions", "part_cible": 0.7}, {"classe": "livrets", "part_cible": 0.3}])
+    r = Engine(t, today=D(2026, 1, 10)).rebalance(1000)
+    lines = {x["classe"]: x for x in r["lignes"]}
+    # après versement : 11 000 €, cible actions 7 700 € → il manque 1 700 €, tout le versement y va
+    assert lines["Actions"]["a_placer"] == pytest.approx(1000)
+    assert lines["Livrets"]["a_placer"] == pytest.approx(0)
+    assert lines["Actions"]["ecart"] == pytest.approx(-10)

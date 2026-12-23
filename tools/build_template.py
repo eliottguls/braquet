@@ -279,6 +279,24 @@ dv_compte(ws, "B2:B500")
 ws = wb.create_sheet("Règles")
 table(ws, ["mot_clé", "catégorie", "sous_catégorie"], [30, 22, 22])
 
+# ---------- Allocation_cible ----------
+ws = wb.create_sheet("Allocation_cible")
+table(ws, ["classe", "part_cible_%"], [22, 14], {"B": PCT})
+dv = DataValidation(type="list", allow_blank=True,
+                    formula1='"Actions,Obligations,Monétaire,Fonds euros,Livrets,Liquidités,Crypto,Or,Immobilier"')
+dv.error = "Choisis une classe de la liste."
+dv.errorTitle = "Classe non prévue"
+ws.add_data_validation(dv)
+dv.add("A2:A30")
+ws["D1"] = "Total"
+ws["D1"].font = HEAD
+ws["D1"].fill = HEAD_FILL
+ws["E1"] = "=SUM(B2:B30)"
+ws["E1"].number_format = PCT
+ws["E1"].font = BLACK
+ws["D2"] = "Le total doit faire 100 %."
+ws["D2"].font = SUB
+
 # ---------- Lisez-moi (first) ----------
 ws = wb.create_sheet("Lisez-moi", 0)
 ws.column_dimensions["A"].width = 20
@@ -317,8 +335,9 @@ tabs = [
     ("Valeurs_manuelles", "la valeur d'un actif non coté, à une date", "Vide."),
     ("Objectifs", "un objectif par poche", "Versement mensuel calculé : part du solde + versement fixe."),
     ("Crédits", "un prêt", "Vide."),
-    ("Mouvements", "une transaction bancaire (budget, V2)", "Vide."),
-    ("Règles", "une règle de catégorisation (V2)", "Vide."),
+    ("Mouvements", "une ligne du relevé du compte courant (écran Budget)", "Montant signé : négatif pour une dépense."),
+    ("Règles", "un mot du libellé et la catégorie qu'il donne", "La première règle qui correspond l'emporte."),
+    ("Allocation_cible", "la part visée pour une classe d'actifs", "Facultatif. Sert au rééquilibrage, total 100 %."),
     ("Hypothèses", "un paramètre de calcul", "Les valeurs vides sont à renseigner."),
 ]
 for col, h in (("A", "Onglet"), ("B", "Une ligne ="), ("F", "À savoir")):

@@ -167,6 +167,8 @@ def build_demo_workbook(out: Path, prices: dict[str, pd.Series], today: dt.date 
         ["carburant", "Transport", "Carburant"], ["supermarche", "Alimentation", "Courses"], ["restaurant", "Alimentation", "Restaurants"],
     ])
 
+    _append(wb, "Allocation_cible", [["Actions", 0.6], ["Obligations", 0.1], ["Livrets", 0.2], ["Liquidités", 0.1]])
+
     # Hypothèses : valeurs fictives, écrites en dur (pas de formule à recalculer)
     ws = wb["Hypothèses"]
     demo_hyp = {"solde_mensuel_prevu": 1000, "epargne_voiture_budget": 200, "depenses_mensuelles": 1900,

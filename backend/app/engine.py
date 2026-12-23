@@ -1224,6 +1224,118 @@ class Engine:
                            "montant": _r(r["montant"])} for r in sorted(proj, key=lambda r: r["date"])][:8],
         }
 
+    # ------------------------------------------------------------------ fiscalité latente
+    PFU, PS, PS_AV, IR_AV8, AV_ABATTEMENT = 0.314, 0.186, 0.172, 0.075, 4600.0
+
+    def taxes(self) -> dict:
+        """Impôt estimé si tout était vendu aujourd'hui (taux 2026, personne seule, sans option barème).
+
+        Plus-value latente = valeur - versements nets (dépôts, retraits, versements implicites)."""
+        rows = []
+        for a in self.accounts.values():
+            if a.is_liability:
+                continue
+            v = float(a.value.get(self.today, 0.0))
+            if abs(v) < 0.005:
+                continue
+            gain = v - float(a.ext_flows.sum()) if a.kind == "operations" else None
+            opened = a.info.get("date_ouverture")
+            if (opened is None or (isinstance(opened, float) and pd.isna(opened))) and a.ops:
+                opened = a.ops[0]["date"]
+            age = (self.today - pd.Timestamp(opened)).days / 365.25 if opened else None
+            typ, rate, regime, note = a.type, None, "Non estimé", None
+            if typ in ("Livret A", "LDDS", "LEP", "Livret Jeune", "Compte courant"):
+                rate, regime = 0.0, "Exonéré"
+            elif typ in ("PEL", "CEL"):
+                rate, regime = 0.0, "Intérêts déjà imposés chaque année"
+            elif typ in ("CTO", "Crypto"):
+                rate, regime = self.PFU, "Flat tax 31,4 %"
+            elif typ == "PEA":
+                if age is not None and age >= 5:
+                    rate, regime = self.PS, "Prélèvements sociaux 18,6 % (plus de 5 ans)"
+                else:
+                    rate, regime = self.PFU, "Flat tax 31,4 % (moins de 5 ans)"
+                    if age is not None:
+                        note = f"5 ans le {(pd.Timestamp(opened) + pd.DateOffset(years=5)).date().isoformat()}"
+                    else:
+                        note = "Date d'ouverture à saisir dans Comptes"
+            elif typ == "Assurance-vie":
+                if age is not None and age >= 8:
+                    rate, regime = None, "17,2 % + 7,5 % au-delà de 4 600 € (plus de 8 ans)"
+                else:
+                    rate, regime = 0.30, "30 % (moins de 8 ans)"
+            elif typ in ("PEE", "PERCOL"):
+                rate, regime = self.PS, "Prélèvements sociaux 18,6 % à la sortie"
+            elif typ == "PER":
+                regime, note = "Dépend de la sortie (capital ou rente)", "Non estimé"
+            impot = None
+            if gain is not None:
+                g = max(0.0, gain)
+                if typ == "Assurance-vie" and age is not None and age >= 8:
+                    impot = g * self.PS_AV + max(0.0, g - self.AV_ABATTEMENT) * self.IR_AV8
+                elif rate is not None:
+                    impot = g * rate
+            elif rate == 0.0:
+                impot = 0.0
+            elif rate is not None:
+                note = "Plus-value inconnue : compte suivi par soldes"
+            rows.append({"id": a.id, "compte": a.nom, "type": typ, "valeur": _r(v), "plus_value": _r(gain),
+                         "regime": regime, "taux": _r(rate * 100, 1) if rate is not None else None,
+                         "impot": _r(impot), "net": _r(v - impot) if impot is not None else None, "note": note})
+        rows.sort(key=lambda r: -(r["impot"] or 0))
+        known = [r for r in rows if r["impot"] is not None]
+        tot_v = sum(r["valeur"] for r in rows)
+        tot_i = sum(r["impot"] for r in known)
+        return {"valeur": _r(tot_v), "impot": _r(tot_i), "net": _r(tot_v - tot_i),
+                "taux_moyen": _r(tot_i / sum(r["valeur"] for r in known) * 100) if known and sum(r["valeur"] for r in known) else None,
+                "non_estime": len(rows) - len(known), "comptes": rows}
+
+    # ------------------------------------------------------------------ rééquilibrage
+    def rebalance(self, versement: float | None = None) -> dict:
+        """Écart à l'allocation cible et répartition du prochain versement, sans rien vendre.
+
+        Le versement comble d'abord les classes sous leur cible ; s'il en reste, il suit la cible."""
+        tg = self.t.get("allocation_cible")
+        targets: dict[str, float] = {}
+        if tg is not None and len(tg):
+            labels = {v.lower(): v for v in CLASS_LABEL.values()} | {"liquidités": "Liquidités", "livrets": "Livrets"}
+            for r in tg.to_dict("records"):
+                raw = str(r.get("classe") or "").strip()
+                if not raw or r.get("part_cible") is None or pd.isna(r.get("part_cible")):
+                    continue
+                k = CLASS_LABEL.get(raw.lower()) or labels.get(raw.lower()) or raw
+                targets[k] = targets.get(k, 0.0) + float(r["part_cible"])
+        obj = self.t.get("objectifs", pd.DataFrame())
+        planned = float(pd.to_numeric(obj.get("versement_mensuel", pd.Series(dtype=float)), errors="coerce").fillna(0).sum()) if len(obj) else 0.0
+        if versement is None:
+            versement = planned if planned > 0 else (self.hyp_num("solde_mensuel_prevu", 0.0) or 0.0)
+        cur = {r["nom"]: float(r["valeur"]) for r in self.allocation()["classes"] if r["valeur"] and r["valeur"] > 0}
+        total = sum(cur.values())
+        if not targets:
+            return {"cible_definie": False, "versement": _r(versement), "total": _r(total), "lignes": []}
+        s_t = sum(targets.values())
+        note = None
+        if abs(s_t - 1) > 0.005:
+            note = f"Les parts cibles font {s_t * 100:.0f} % : elles sont ramenées à 100 %."
+            targets = {k: v / s_t for k, v in targets.items()}
+        after = total + versement
+        keys = sorted(targets, key=lambda k: -targets[k]) + sorted((k for k in cur if k not in targets), key=lambda k: -cur[k])
+        gaps = {k: max(0.0, targets.get(k, 0.0) * after - cur.get(k, 0.0)) for k in keys}
+        G = sum(gaps.values())
+        if G >= versement and G > 0:
+            put = {k: versement * gaps[k] / G for k in keys}
+        else:
+            put = {k: gaps[k] + (versement - G) * targets.get(k, 0.0) for k in keys}
+        rows = []
+        for k in keys:
+            c = cur.get(k, 0.0)
+            part = c / total * 100 if total else 0.0
+            cible = targets.get(k, 0.0) * 100
+            rows.append({"classe": k, "valeur": _r(c), "part": _r(part, 1), "cible": _r(cible, 1), "ecart": _r(part - cible, 1),
+                         "a_placer": _r(put[k]), "part_apres": _r((c + put[k]) / after * 100, 1) if after else None})
+        return {"cible_definie": True, "versement": _r(versement), "total": _r(total), "note": note,
+                "ecart_max": _r(max(abs(r["ecart"]) for r in rows), 1) if rows else None, "lignes": rows}
+
     def credits(self) -> list[dict]:
         out = []
         cr = self.t.get("credits", pd.DataFrame())
