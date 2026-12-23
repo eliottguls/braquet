@@ -210,14 +210,13 @@ class Engine:
             for cid, g in m.groupby("id_compte"):
                 self._flows[cid] = pd.Series(g["montant"].astype(float).values, index=pd.to_datetime(g["date"].values)).groupby(level=0).sum().sort_index()
         taken = [pd.Timestamp(d) for d in comptes["reprise_au"] if d is not None and not pd.isna(d)] if "reprise_au" in comptes else []
-        first_op = pd.Timestamp(min([d for d in ops["date"] if d is not None])) if len(ops) else None
-        if taken and first_op is not None and max(taken) <= first_op:
-            start = max(taken)      # avant la reprise d'un compte, le patrimoine total est inconnu : la courbe commence là
-        elif self._flows:
+        if self._flows:
             start = min([start] + [f.index[0] for f in self._flows.values()])
         start = min(start, self.today)
         self.days = pd.date_range(start, self.today, freq="D")
         self.start = self.days[0]
+        # premier jour où tous les placements sont connus : aucune performance n'est calculée avant
+        self.inv_start = max([self.start, *(d for d in taken if d <= self.today)])
 
         self._build_prices(ops, vm)
 
@@ -424,6 +423,32 @@ class Engine:
         else:
             a.manual_active = pd.Series(False, index=idx)
             a.value = computed
+        self._before_takeover(a)
+
+    def _before_takeover(self, a: Account) -> None:
+        """Compte repris en route : avant cette date, sa valeur est inconnue. On garde celle de la reprise, sans gain ni versement,
+        pour que le patrimoine ne fasse pas un faux saut ; l'écran le signale."""
+        taken = a.info.get("reprise_au")
+        if not isinstance(taken, str) or not self.start < pd.Timestamp(taken) <= self.today:
+            return
+        d = pd.Timestamp(taken)
+        old, opened = a.value.index < d, a.info.get("date_ouverture")
+        a.value = a.value.where(~old, float(a.value[d]))
+        a.cash = a.cash.where(~old, float(a.cash[d]))
+        moved = float(a.ext_flows[a.ext_flows.index <= d].sum())
+        day = self.start
+        if isinstance(opened, str) and self.start < pd.Timestamp(opened) < d:
+            day = pd.Timestamp(opened)
+            a.value.loc[a.value.index < day] = 0.0
+            a.cash.loc[a.cash.index < day] = 0.0
+        a.ext_flows.loc[a.ext_flows.index <= d] = 0.0
+        a.ext_flows.loc[day] = moved            # l'argent était déjà là : ce n'est pas un versement du jour de la reprise
+        a.history = "reprise"
+
+    def inv_from(self, s: pd.Timestamp, a: Account | None = None) -> pd.Timestamp:
+        """Début de période pour une performance : jamais avant que les placements soient connus."""
+        taken = a.info.get("reprise_au") if a is not None else None
+        return max(s, min(pd.Timestamp(taken), self.today) if isinstance(taken, str) else self.start if a is not None else self.inv_start)
 
     def _build_credit(self, a: Account, a_cr: pd.DataFrame, a_sol: pd.DataFrame):
         a.kind = "credit"
@@ -624,8 +649,9 @@ class Engine:
         tot = self.total_series(accs)
         var = self.variation(accs, s)
         inv = [a for a in self.accounts.values() if a.kind == "operations"]
-        perf, perf_index = self.twr(inv, s) if inv else (None, None)
-        tk, bench, bench_index = self.benchmark(s)
+        ps = self.inv_from(s)
+        perf, perf_index = self.twr(inv, ps) if inv else (None, None)
+        tk, bench, bench_index = self.benchmark(ps)
         cats = {}
         for a in self.accounts.values():
             if view != "net" and a not in accs:
@@ -658,7 +684,8 @@ class Engine:
             "serie": self.downsample(tot, s),
             "repartition": self.allocation(),
             "categories": categories,
-            "performance": {"twr": _r(perf * 100) if perf is not None else None,
+            "reprises": [{"nom": a.nom, "date": a.info["reprise_au"]} for a in accs if a.history == "reprise" and s < pd.Timestamp(a.info["reprise_au"])],
+            "performance": {"debut": ps.date().isoformat(), "twr": _r(perf * 100) if perf is not None else None,
                             "indice": tk, "indice_perf": _r(bench * 100) if bench is not None else None,
                             "serie": self._compare(perf_index, bench_index)},
             "objectifs": [{k: g[k] for k in ("poche", "nom", "actuel", "cible", "progression", "statut")}
@@ -718,7 +745,7 @@ class Engine:
                 "comptes": holders}
 
     def positions(self, period: str) -> dict:
-        s = self.period_start(period)
+        s = self.inv_from(self.period_start(period))
         agg: dict[str, dict] = {}
         for a in self.accounts.values():
             for isin, p in a.positions.items():
@@ -744,7 +771,7 @@ class Engine:
         a = self.accounts.get(account_id)
         if not a:
             return None
-        s = self.period_start(period)
+        s = self.inv_from(self.period_start(period), a)
         row = self.account_row(a, s)
         row["serie"] = self.downsample(a.value, s)
         row["info"] = a.info
@@ -840,7 +867,9 @@ class Engine:
             accs = [a for a in self.accounts.values() if not a.is_liability and (a.id in app["comptes"] if app else (a.poche or "") == poche)]
             serie = self.total_series(accs) if accs else pd.Series(0.0, index=self.days)
             if app and not accs:
-                serie = pd.Series(float(app.get("reserve") or 0.0), index=self.days)
+                serie = pd.Series(sum(self._pocket_money(app)), index=self.days)
+            if app and app.get("ailleurs"):
+                serie = serie + float(app["ailleurs"])
             current = float(serie.iloc[-1]) if len(serie) else 0.0
             target = r.get("montant_cible")
             target = float(target) if target is not None and not pd.isna(target) else None
@@ -928,18 +957,193 @@ class Engine:
                 "epargne_habituelle": _r(self.saving_habits()["epargne"]),
                 "comptes": [{"id": a.id, "nom": a.nom, "valeur": _r(float(a.value.iloc[-1]))} for a in self.accounts.values() if not a.is_liability]}
 
-    def _project_row(self, x: dict) -> dict:
-        """Projet créé dans l'app, au format d'un objectif du classeur. Rendement compté seulement si tout est placé."""
-        accs = [self.accounts[i] for i in x.get("comptes") or [] if i in self.accounts]
-        placed = bool(accs) and all(a.kind == "operations" for a in accs)
-        return {"poche": f"projet-{x['id']}", "nom": x["nom"], "montant_cible": x["cible"],
-                "date_cible": dt.date.fromisoformat(x["date"]) if x.get("date") else None, "versement_mensuel": x.get("versement") or 0.0,
-                "rendement_vise": self.hyp_num("rendement_actions", 0.05) if placed else 0.0,
-                "app": {**x, "comptes": [a.id for a in accs]}}
+    def last_price(self, isin: str) -> float | None:
+        v = self.P[isin].iloc[-1] if isin in self.P else None
+        return float(v) if v is not None and not pd.isna(v) else None
 
-    # ------------------------------------------------------------------ analyse
+    def _placed(self) -> list[Account]:
+        return [a for a in self.accounts.values() if a.kind == "operations"]
+
+    def _pocket_money(self, x: dict) -> tuple[float, float]:
+        """(argent sûr, argent en Bourse) d'une poche : comptes entiers, ou montant réservé et part des placements."""
+        accs = [self.accounts[i] for i in x.get("comptes") or [] if i in self.accounts]
+        if accs:
+            placed = sum(float(a.value.iloc[-1]) for a in accs if a.kind == "operations")
+            return sum(float(a.value.iloc[-1]) for a in accs) - placed, placed
+        total = sum(float(a.value.iloc[-1]) for a in self._placed())
+        return float(x.get("reserve") or 0.0), total * float(x.get("placements") or 0.0) / 100
+
+    @staticmethod
+    def _months_to(today: pd.Timestamp, date: str | None) -> int | None:
+        if not date:
+            return None
+        d = pd.Timestamp(date)
+        return max(0, (d.year - today.year) * 12 + d.month - today.month)
+
+    @staticmethod
+    def _part_at(part: float, months_left, secure_years: float):
+        """Part en Bourse à n mois de la date : elle baisse régulièrement jusqu'à 0 pendant les dernières années choisies."""
+        return part * np.minimum(1.0, np.asarray(months_left, dtype=float) / (12 * secure_years)) if secure_years else part
+
+    def _project_row(self, x: dict) -> dict:
+        """Projet créé dans l'app, au format d'un objectif du classeur."""
+        accs = [self.accounts[i] for i in x.get("comptes") or [] if i in self.accounts]
+        return {"poche": f"projet-{x['id']}", "nom": x["nom"], "montant_cible": x.get("cible") or None,
+                "date_cible": dt.date.fromisoformat(x["date"]) if x.get("date") else None, "versement_mensuel": 0.0 if x.get("pause") else x.get("versement") or 0.0,
+                "rendement_vise": self._pocket_rate(x), "app": {**x, "comptes": [a.id for a in accs]}}
+
+    def _pocket_rate(self, x: dict) -> float:
+        """Rendement par an supposé : selon la part en Bourse choisie, sinon le taux saisi, sinon la Bourse si tout est placé."""
+        accs = [self.accounts[i] for i in x.get("comptes") or [] if i in self.accounts]
+        stocks = self.hyp_num("rendement_actions", 0.05)
+        if x.get("bourse") is not None:
+            n, part = self._months_to(self.today, x.get("date")), float(x["bourse"]) / 100
+            if n:       # part moyenne d'ici la date
+                part = float(np.mean(np.broadcast_to(self._part_at(part, np.arange(n, 0, -1), float(x.get("securiser") or 0)), n)))
+            return part * stocks + (1 - part) * float(self.strategie.get("taux_sur") or 0) / 100
+        if x.get("taux") is not None:
+            return float(x["taux"]) / 100
+        return stocks if accs and all(a.kind == "operations" for a in accs) else 0.0
+
+    def pocket_plan(self) -> dict:
+        """Point de départ des jauges : revenus et dépenses du plan (sinon tes moyennes), et tes poches dans l'ordre choisi."""
+        c, hab = self.plan, self.saving_habits()
+        dep = c.get("depenses") if c.get("depenses") is not None else max(0.0, hab["depenses"] or 0.0)
+        sal = c.get("salaire") if c.get("salaire") is not None else dep + max(0.0, hab["epargne"] or 0.0)
+        rows = []
+        for x in self.projets:
+            now = sum(self._pocket_money(x)) + float(x.get("ailleurs") or 0)
+            n = self._months_to(self.today, x.get("date")) or 60
+            v = float(x.get("versement") or 0)
+            rows.append({"id": x["id"], "nom": x["nom"], "debut": _r(now), "cible": float(x.get("cible") or max(1000.0, round(now + v * n))), "mois": min(n, 600),
+                         "versement": v, "taux": _r(self._pocket_rate(x) * 100), "taux_auto": x.get("bourse") is not None,
+                         "couleur": x.get("couleur"), "ferme": bool(x.get("ferme")), "pause": bool(x.get("pause")), "regle": bool(x.get("cible") and x.get("date"))})
+        ids = {r["id"] for r in rows}
+        return {"salaire": _r(sal), "depenses": _r(dep), "mesure": c.get("salaire") is None, "prime": float(c.get("prime") or 0), "prime_mois": int(c.get("prime_mois") or 6),
+                "prime_poche": c.get("prime_poche") if c.get("prime_poche") in ids else None, "reste_poche": c.get("reste_poche") if c.get("reste_poche") in ids else None,
+                "annee": self.today.year, "mois_actuel": self.today.month, "poches": rows}
+
+    # ------------------------------------------------------------------ stratégie
+    def pocket_odds(self, start: float, monthly: float, months: int, part: float, secure_years: float = 0.0,
+                    target: float | None = None, scenarios: int = 2000, seed: int = 7) -> dict:
+        """Résultats possibles d'une poche à sa date, pour une part en Bourse donnée (rééquilibrée chaque mois).
+
+        En euros courants, comme le montant visé. La part sûre rapporte le taux choisi par l'utilisateur."""
+        r, vol = self.hyp_num("rendement_actions", 0.05), self.hyp_num("volatilite_actions", 0.15)
+        safe = (1 + float(self.strategie.get("taux_sur") or 0) / 100) ** (1 / 12) - 1
+        mu, s = math.log(1 + r) / 12, vol / math.sqrt(12)
+        rng = np.random.default_rng(seed)
+        A, B = np.ones(scenarios), np.zeros(scenarios)      # ce que devient 1 € déjà là, et 1 € versé chaque mois
+        for left in range(months, 0, -1):
+            p = float(self._part_at(part, left, secure_years))
+            stock = np.exp(mu - 0.5 * s * s + s * rng.standard_normal(scenarios)) - 1
+            g = 1 + p * stock + (1 - p) * safe
+            A, B = A * g, B * g + 1
+        W = start * A + monthly * B
+        paid = start + monthly * months
+        p10, p50, p90 = np.percentile(W, [10, 50, 90])
+        return {"bourse": _r(part * 100, 0), "p10": _r(p10), "p50": _r(p50), "p90": _r(p90), "verse": _r(paid),
+                "chance": _r(float(np.mean(W >= target - 0.01)) * 100, 0) if target else None,
+                # versement mensuel qui atteint le montant dans 8 simulations sur 10
+                "besoin": _r(max(0.0, float(np.percentile((target - start * A) / B, 80)))) if target and months else None,
+                "perte": _r(float(np.mean(W < paid - 0.01)) * 100, 0)}
+
+    @staticmethod
+    def _fill(cur: dict, targets: dict, amount: float) -> dict:
+        """Répartit un versement pour se rapprocher des parts visées, sans rien vendre."""
+        after = sum(cur.get(k, 0.0) for k in targets) + amount
+        gaps = {k: max(0.0, t * after - cur.get(k, 0.0)) for k, t in targets.items()}
+        g = sum(gaps.values())
+        if g >= amount and g > 0:
+            return {k: amount * v / g for k, v in gaps.items()}
+        return {k: v + (amount - g) * targets[k] for k, v in gaps.items()}
+
+    def strategy(self) -> dict:
+        """Applique les règles choisies par l'utilisateur : poches, part en Bourse, lignes visées, contrôles."""
+        c, hab = self.strategie, self.saving_habits()
+        inv = self._placed()
+        placed = sum(float(a.value.iloc[-1]) for a in inv)
+        cash = sum(float(a.value.iloc[-1]) for a in self.accounts.values() if a.category in ("Comptes bancaires", "Livrets"))
+        tol = float(c.get("tolerance") if c.get("tolerance") is not None else 5)
+        pockets, sure_used, placed_used, want_after, monthly, want_now, chosen = [], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+        for x in self.projets:
+            safe, stock = self._pocket_money(x)
+            sure_used, placed_used = sure_used + safe, placed_used + stock
+            here, v = safe + stock, 0.0 if x.get("pause") else float(x.get("versement") or 0)
+            now = here + float(x.get("ailleurs") or 0)      # argent hors de l'app : compte pour le montant visé, pas pour la part en Bourse
+            n, target = self._months_to(self.today, x.get("date")), x.get("cible") or None
+            done = bool(target and now >= target - 0.005)
+            v = 0.0 if done else v
+            monthly += v
+            row = {"id": x["id"], "nom": x["nom"], "app": x, "actuel": _r(now), "sur": _r(safe), "en_bourse": _r(stock), "cible": _r(target) if target else None,
+                   "date": x.get("date"), "mois_restants": n, "versement": _r(v), "atteint": done,
+                   "part": _r(stock / here * 100, 0) if here > 0.005 else None, "part_visee": None, "resultat": None, "choix": []}
+            if x.get("bourse") is not None:
+                part, sec = float(x["bourse"]) / 100, float(x.get("securiser") or 0)
+                eff = float(self._part_at(part, n, sec)) if n is not None else part
+                row["part_visee"] = _r(eff * 100, 0)
+                want_now, want_after, chosen = want_now + eff * here, want_after + eff * (here + v), chosen + here + v
+                if n:
+                    row["resultat"] = self.pocket_odds(now, v, n, part, sec, target)
+                    row["choix"] = [self.pocket_odds(now, v, n, p, sec, target) for p in (0, 0.25, 0.5, 0.75, 1.0)]
+            else:       # part non choisie : on garde la répartition actuelle
+                want_now, want_after = want_now + stock, want_after + stock
+            pockets.append(row)
+        total = sure_used + placed_used
+        free_stock = placed - placed_used
+        to_stock = min(monthly, max(0.0, want_after + max(0.0, free_stock) - placed)) if chosen else 0.0
+
+        # lignes
+        lines = {i: float(p) / 100 for i, p in (c.get("lignes") or {}).items() if p}
+        held: dict[str, float] = {}
+        for a in inv:
+            for i, p in a.positions.items():
+                held[i] = held.get(i, 0.0) + (p["qty"] * (self.last_price(i) or 0.0))
+        keys = list(dict.fromkeys([*sorted(held, key=lambda i: -held[i]), *lines]))
+        base = sum(held.values())
+        buy = self._fill(held, lines, to_stock) if lines and to_stock > 0 else {}
+        rows = []
+        for i in keys:
+            px, b = self.last_price(i), buy.get(i, 0.0)
+            rows.append({"isin": i, "nom": (self.supports.get(i) or {}).get("nom") or i, "valeur": _r(held.get(i, 0.0)), "cours": _r(px),
+                         "part": _r(held.get(i, 0.0) / base * 100, 1) if base else None, "visee": _r(lines[i] * 100, 1) if i in lines else (0.0 if lines else None),
+                         "achat": _r(b), "parts": int(b // px) if px and b else 0})
+
+        # contrôles
+        checks = []
+        def check(ok, nom, texte):
+            checks.append({"ok": bool(ok), "nom": nom, "texte": texte})
+        eur = lambda v: f"{v:,.0f} €".replace(",", "\u202f")  # noqa: E731
+        months, free_cash = float(c.get("mois_securite") or 0), cash - sure_used
+        if months and hab["depenses"]:
+            need = months * hab["depenses"]
+            check(free_cash >= need, "Réserve de sécurité", f"{eur(max(free_cash, 0))} sans poche, pour {eur(need)} voulus ({months:g} mois de dépenses)")
+        if sure_used > cash + 1:
+            check(False, "Argent réservé", f"tes poches réservent {eur(sure_used)}, tu as {eur(cash)} sur tes comptes et livrets")
+        if placed_used > placed + 1:
+            check(False, "Placements partagés", "tes poches se partagent plus de 100 % de tes placements")
+        if monthly and self.plan.get("salaire") is not None:
+            cap = float(self.plan["salaire"]) - float(self.plan.get("depenses") or 0)
+            check(monthly <= cap + 1, "Versements", f"{eur(monthly)} prévus par mois, {eur(max(cap, 0))} possibles selon tes jauges")
+        elif monthly and hab["epargne"] is not None:
+            check(monthly <= hab["epargne"] + 1, "Versements", f"{eur(monthly)} prévus par mois, {eur(max(hab['epargne'], 0))} mis de côté en moyenne")
+        gap = None
+        if chosen and total > 0.005:
+            gap = want_now - placed_used
+            pts = gap / total * 100
+            check(abs(pts) <= tol, "Part en Bourse", f"{placed_used / total * 100:.0f} % aujourd'hui dans tes poches, {want_now / total * 100:.0f} % voulus")
+        if lines and base:
+            w = max(rows, key=lambda r: abs((r["part"] or 0) - r["visee"]))
+            check(abs((w["part"] or 0) - w["visee"]) <= tol, "Lignes", f"plus grand écart : {w['nom']}, {w['part']:.0f} % au lieu de {w['visee']:.0f} %")
+        return {"poches": pockets, "total": _r(total), "sans_poche": {"sur": _r(free_cash), "en_bourse": _r(free_stock)},
+                "mois": {"total": _r(monthly), "bourse": _r(to_stock), "sur": _r(monthly - to_stock), "habituel_bourse": _r(hab["place"])},
+                "ecart_bourse": _r(gap), "lignes": rows, "controles": checks,
+                "regles": {"mois_securite": c.get("mois_securite"), "tolerance": tol, "taux_sur": float(c.get("taux_sur") or 0), "lignes": c.get("lignes") or {}, "notes": c.get("notes") or ""},
+                "depenses": _r(hab["depenses"]), "epargne": _r(hab["epargne"]), "comptes": self.goals()["comptes"],
+                "hypotheses": {"rendement": _r(self.hyp_num("rendement_actions", 0.05) * 100, 1), "volatilite": _r(self.hyp_num("volatilite_actions", 0.15) * 100, 1)}}
+
     def analysis(self, period: str) -> dict:
-        s = self.period_start(period)
+        s = self.inv_from(self.period_start(period))
         inv = [a for a in self.accounts.values() if a.kind == "operations"]
         twr, idx = self.twr(inv, s) if inv else (None, None)
         irr = self.irr(inv, s) if inv else None
@@ -1158,7 +1362,7 @@ class Engine:
 
     def holdings(self, period: str) -> dict:
         """Résumé de l'écran Placements : valeur, versé, lignes et équivalent en ETF Monde."""
-        s = self.period_start(period)
+        s = self.inv_from(self.period_start(period))
         inv = [a for a in self.accounts.values() if a.kind == "operations"]
         if not inv:
             return {"vide": True}
@@ -1170,7 +1374,7 @@ class Engine:
             p["part"] = _r(p["valeur"] / value * 100, 1) if p["valeur"] is not None and value > 0.005 else None
         var = self.variation(inv, s)
         cash = sum(float(a.cash.iloc[-1]) for a in inv if a.cash is not None)
-        return {"vide": False, "debut": s.date().isoformat(), "valeur": _r(value), "verse": _r(verse), "gain": _r(value - verse),
+        return {"vide": False, "debut": s.date().isoformat(), "repris": s > self.period_start(period), "valeur": _r(value), "verse": _r(verse), "gain": _r(value - verse),
                 "gain_pct": _r((value - verse) / verse * 100) if verse > 0.005 else None,
                 "gain_periode": var["plus_value"], "gain_periode_pct": var["plus_value_pct"],
                 "especes": _r(cash), "lignes": rows, "equivalent": self.index_equivalent(inv, s, value)}
@@ -1222,6 +1426,8 @@ class Engine:
     owner: frozenset = frozenset()          # prénom et nom du titulaire, pour reconnaître ses propres virements
     abos_ignores: frozenset = frozenset()
     cible: dict = {}                        # classe -> part visée (0 à 1)
+    strategie: dict = {}                    # règles d'investissement choisies dans l'app
+    plan: dict = {}                         # revenus, dépenses et prime réglés dans les jauges
     projets: list = []                      # projets créés dans l'app
     noms: dict = {}                         # clé de libellé -> nom choisi
 
@@ -1320,7 +1526,7 @@ class Engine:
         inv = [a for a in self.accounts.values() if a.kind == "operations"]
         if not inv:
             return {"annees": []}
-        _, idx = self.twr(inv, self.start)
+        _, idx = self.twr(inv, self.inv_start)
         V = self.total_series(inv)
         idx = idx[V.reindex(idx.index) > 0.005]
         if len(idx) < 2:
@@ -1429,7 +1635,7 @@ class Engine:
         for k in range(1, n + 1):
             m = first - k
             s, e = m.start_time.normalize() - pd.Timedelta(days=1), m.end_time.normalize()
-            if s < self.start:
+            if s < self.inv_start:      # versements sur les placements inconnus avant
                 break
             gain = sum(float(a.value[e]) - float(a.value[s]) - float(a.ext_flows[(a.ext_flows.index > s) & (a.ext_flows.index <= e)].sum()) for a in inv)
             put = sum(float(a.ext_flows[(a.ext_flows.index > s) & (a.ext_flows.index <= e)].sum()) for a in inv)
@@ -1508,8 +1714,10 @@ class Engine:
         gain = sum(self.period_gain(a, s, e)[0] for a in inv)
         credit = sum(float(a.value[e]) - float(a.value[s]) for a in accs if a.is_liability)
         saved = (v["variation"] or 0) - gain - credit
-        twr = self.twr(inv, s, e)[0] if inv else None
-        tk, bench, _ = self.benchmark(s, e)
+        ps = self.inv_from(s)
+        inv = inv if ps < e else []             # placements pas encore connus ce mois-là
+        twr = self.twr(inv, ps, e)[0] if inv else None
+        tk, bench, _ = self.benchmark(ps, e) if inv else (None, None, None)
         b = self.budget(mois) if len(self._budget_frame()) else {"vide": True}
         out = {"vide": False, "mois": mois, "mois_disponibles": months, "du": (s + pd.Timedelta(days=1)).date().isoformat(), "au": e.date().isoformat(),
                "en_cours": m == cur, "debut": v["debut"], "fin": v["fin"], "variation": v["variation"],

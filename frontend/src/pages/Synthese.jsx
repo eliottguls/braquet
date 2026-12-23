@@ -34,6 +34,7 @@ export default function Synthese() {
         <dl className="origin">{parts.map(([l, x]) => <div key={l}><dt>{l}</dt><dd className="num">{fmtSigned(x)}</dd></div>)}</dl>
         <div className="bleed"><EvolutionChart data={d.serie} height={280} inside label={VIEWS[view]} /></div>
         <PeriodChips />
+        {d.reprises?.map((r) => <p key={r.nom} className="muted small">{r.nom} : je ne connais pas sa valeur avant le {fmtDate(r.date)}. La courbe reprend celle de ce jour-là.</p>)}
         {d.historique_estime?.length > 0 && <p className="muted small">Pas d'historique pour {d.historique_estime.join(', ')} : son solde d'aujourd'hui est repris pour le passé.</p>}
         {d.alertes?.length > 0 && <div className="alert" style={{ marginTop: 12 }}>{d.alertes.join(' ')}</div>}
       </section>
@@ -85,7 +86,7 @@ export default function Synthese() {
 function Retenir({ c, d, depuis }) {
   const p = d.performance
   const notes = [...(c?.notes || [])].slice(0, 3).map((n) => ({ ...n, fin: `${n.ton === 'bas' ? '+' : ''}${fmtEur(n.montant, Math.abs(n.montant) < 20 ? 2 : 0)}` }))
-  if (p.twr != null && p.indice_perf != null) notes.push({ ton: p.twr >= p.indice_perf ? 'haut' : 'neutre', titre: `Tes placements : ${fmtPct(p.twr)}`, texte: `${p.indice === 'CW8.PA' ? 'Un ETF Monde' : p.indice} : ${fmtPct(p.indice_perf)}, ${depuis}` })
+  if (p.twr != null && p.indice_perf != null) notes.push({ ton: p.twr >= p.indice_perf ? 'haut' : 'neutre', titre: `Tes placements : ${fmtPct(p.twr)}`, texte: `${p.indice === 'CW8.PA' ? 'Un ETF Monde' : p.indice} : ${fmtPct(p.indice_perf)}, ${p.debut && p.debut !== d.debut ? `depuis le ${fmtDate(p.debut)}` : depuis}` })
   if (!notes.length) return null
   const S = { bas: '!', haut: '✓', neutre: 'i' }
   return (

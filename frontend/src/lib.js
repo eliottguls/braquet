@@ -117,8 +117,8 @@ const BUDGET_COLORS = {
 }
 // Catégorie inconnue : couleur tirée du nom, donc stable quel que soit son rang
 const hashColor = (name) => SERIES[[...String(name)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % SERIES.length]
-export const colorOf = (kind, name) => {
-  if (kind === 'poche' && String(name).startsWith('projet-')) return hashColor(name)
+export const colorOf = (kind, name, app) => {
+  if (kind === 'poche' && String(name).startsWith('projet-')) return app?.couleur != null ? SERIES[app.couleur % SERIES.length] : hashColor(name)
   if (kind === 'budget') return BUDGET_COLORS[name] || hashColor(name)
   return ({ classe: CLASS_COLORS, poche: POCHE_COLORS, categorie: CAT_COLORS }[kind]?.[name]) || '#6f6f6f'
 }

@@ -18,7 +18,7 @@ export default function Analyse() {
   if (!data || !h) return <>{titre}{error ? <ErrorBox error={error} /> : <Skeleton hero />}</>
   if (h.vide) return <>{titre}<div className="card empty"><h2>Aucun placement pour le moment</h2><p className="muted">Ajoute ton PEA ou ton compte-titres avec le fichier de positions de ta banque.</p><Link to="/reglages" className="btn primary">Ajouter un compte</Link></div></>
   const p = data.portefeuille, q = h.equivalent, g = h.gain_periode
-  const depuis = period === 'TOUT' ? `depuis le ${fmtDate(h.debut)}` : periodLong(period)
+  const depuis = period === 'TOUT' || h.repris ? `depuis le ${fmtDate(h.debut)}` : periodLong(period)
   return (
     <>
       {titre}

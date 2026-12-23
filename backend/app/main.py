@@ -15,11 +15,11 @@ from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from . import db, prices
 from .engine import Engine, PERIODS
-from . import acces, banque, budget_prevu, releves
+from . import acces, banque, budget_prevu, poches, releves
 from . import positions as portefeuille
 from .importer import read_workbook
 
@@ -91,6 +91,8 @@ def engine() -> Engine:
             e.noms = conf.get("noms", {})
             e.cible = conf.get("cible", {})
             e.projets = conf.get("projets", [])
+            e.strategie = conf.get("strategie", {})
+            e.plan = conf.get("plan", {})
             e.abos_ignores = frozenset(conf.get("abonnements_ignores", []))
             _cache["engine"] = e
             _cache["key"] = key
@@ -671,11 +673,15 @@ def monthly_report(mois: str | None = None):
 class ProjetBody(BaseModel):
     id: str | None = None
     nom: str
-    cible: float
+    cible: float | None = None
     date: dt.date | None = None
     versement: float = 0.0
     reserve: float = 0.0
     comptes: list[str] = []
+    placements: float = 0.0             # part des placements qui revient à cette poche, en %
+    bourse: float | None = None         # part en Bourse voulue, en %
+    securiser: float = 0.0              # années avant la date pendant lesquelles la part en Bourse baisse
+    ailleurs: float = 0.0               # argent de cette poche gardé hors de Braquet (PEE, PER…)
 
 
 def _save_projects(rows: list[dict]) -> dict:
@@ -693,7 +699,7 @@ def project_save(body: ProjetBody):
     nom = " ".join(body.nom.split())[:60]
     if not nom:
         raise HTTPException(400, "Donne un nom à ton projet.")
-    if not 0 < body.cible <= 1e8 or not 0 <= body.versement <= 1e6 or not 0 <= body.reserve <= 1e8:
+    if (body.cible is not None and not 0 < body.cible <= 1e8) or not 0 <= body.versement <= 1e6 or not 0 <= body.reserve <= 1e8 or not 0 <= body.ailleurs <= 1e8:
         raise HTTPException(400, "Montant hors limites.")
     if body.date and body.date <= dt.date.today():
         raise HTTPException(400, "Choisis une date à venir.")
@@ -701,8 +707,17 @@ def project_save(body: ProjetBody):
     pid = body.id or secrets.token_hex(4)
     if body.id and all(x["id"] != pid for x in rows):
         raise HTTPException(404, "Projet introuvable.")
-    row = {"id": pid, "nom": nom, "cible": body.cible, "date": body.date.isoformat() if body.date else None,
-           "versement": body.versement, "reserve": 0.0 if body.comptes else body.reserve, "comptes": body.comptes}
+    if not 0 <= body.placements <= 100 or (body.bourse is not None and not 0 <= body.bourse <= 100) or not 0 <= body.securiser <= 30:
+        raise HTTPException(400, "Pourcentage ou durée hors limites.")
+    if not body.comptes and body.placements + sum(float(x.get("placements") or 0) for x in rows if x["id"] != pid) > 100.01:
+        raise HTTPException(400, "Tes poches se partageraient plus de 100 % de tes placements.")
+    old = next((x for x in rows if x["id"] == pid), {})
+    used = {x.get("couleur") for x in rows}
+    couleur = old.get("couleur") if old.get("couleur") is not None else next(k for k in range(len(rows) + 1) if k not in used)
+    garde = {k: old[k] for k in ("taux", "ferme", "pause") if k in old}      # réglés dans les jauges
+    row = {**garde, "id": pid, "couleur": couleur, "ailleurs": body.ailleurs, "nom": nom, "cible": body.cible, "date": body.date.isoformat() if body.date else None,
+           "versement": body.versement, "reserve": 0.0 if body.comptes else body.reserve, "comptes": body.comptes,
+           "placements": 0.0 if body.comptes else body.placements, "bourse": body.bourse, "securiser": body.securiser}
     return _save_projects([row if x["id"] == pid else x for x in rows] if body.id else [*rows, row])
 
 
@@ -722,6 +737,109 @@ def dividends():
 @app.get("/api/placements")
 def holdings(period: str = "TOUT"):
     return engine().holdings(_period(period))
+
+
+@app.get("/api/strategie")
+def strategy():
+    return engine().strategy()
+
+
+class ReglesBody(BaseModel):
+    mois_securite: float = 0
+    tolerance: float = 5
+    taux_sur: float = 0
+    lignes: dict[str, float] = {}
+    notes: str = ""
+
+
+@app.post("/api/strategie")
+def strategy_save(body: ReglesBody):
+    """Règles d'investissement de l'utilisateur."""
+    lignes = {k: v for k, v in body.lignes.items() if v}
+    if any(not 0 < v <= 100 for v in lignes.values()) or (lignes and abs(sum(lignes.values()) - 100) > 0.5):
+        raise HTTPException(400, "Le total des lignes doit faire 100 %.")
+    if not 0 <= body.mois_securite <= 60 or not 0 <= body.tolerance <= 50 or not 0 <= body.taux_sur <= 10:
+        raise HTTPException(400, "Valeur hors limites.")
+    conf = db.read_settings()
+    conf["strategie"] = {**body.model_dump(), "lignes": lignes, "notes": body.notes.strip()[:2000]}
+    db.write_settings(conf)
+    with _lock:
+        _cache["key"] = None
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------- jauges des poches
+class PocheBody(BaseModel):
+    id: str
+    cible: float = Field(gt=0, le=1e8)
+    mois: int = Field(ge=1, le=poches.LIMITE)
+    versement: float = Field(ge=0, le=1e6)
+    taux: float = Field(0, ge=0, le=15)
+    ferme: bool = False
+    pause: bool = False
+
+
+class PlanBody(BaseModel):
+    salaire: float = Field(ge=0, le=1e6)
+    depenses: float = Field(ge=0, le=1e6)
+    prime: float = Field(0, ge=0, le=1e6)
+    prime_mois: int = Field(6, ge=1, le=12)
+    prime_poche: str | None = None
+    reste_poche: str | None = None
+    poches: list[PocheBody] = []
+    change: dict | None = None
+
+
+def _plan(body: PlanBody) -> dict:
+    """Complète les réglages reçus avec ce que l'app sait déjà : nom, argent de côté, taux selon la part en Bourse."""
+    e = engine()
+    base = e.pocket_plan()
+    connues, projets = {p["id"]: p for p in base["poches"]}, {x["id"]: x for x in e.projets}
+    if sorted(p.id for p in body.poches) != sorted(connues):
+        raise HTTPException(409, "Tes poches ont changé entre-temps : recharge la page.")
+    rows = []
+    for p in body.poches:
+        r = {**connues[p.id], **p.model_dump()}
+        if r["taux_auto"]:
+            r["taux"] = round(e._pocket_rate({**projets[p.id], "date": _fin_de_mois(e.today, p.mois)}) * 100, 2)
+        rows.append(r)
+    return {**base, **body.model_dump(exclude={"poches", "change"}), "poches": rows}
+
+
+def _fin_de_mois(today, n: int) -> str:
+    return (pd.Timestamp(today) + pd.DateOffset(months=n) + pd.offsets.MonthEnd(0)).date().isoformat()
+
+
+@app.get("/api/poches")
+def pockets_plan():
+    return poches.calculer(engine().pocket_plan())
+
+
+@app.post("/api/poches/calcul")
+def pockets_compute(body: PlanBody):
+    """Recalcul en direct : n'enregistre rien."""
+    return poches.calculer(_plan(body), body.change)
+
+
+@app.post("/api/poches")
+def pockets_save(body: PlanBody):
+    """Enregistre les jauges : chaque poche garde son montant, sa date, son versement et son rang."""
+    plan, e = _plan(body), engine()
+    conf = db.read_settings()
+    rows = {x["id"]: x for x in conf.get("projets", [])}
+    out = []
+    for p in plan["poches"]:
+        x = {**rows[p["id"]], "cible": round(p["cible"], 2), "versement": round(p["versement"], 2), "date": _fin_de_mois(e.today, p["mois"]),
+             "ferme": p["ferme"], "pause": p["pause"]}
+        if not p["taux_auto"]:
+            x["taux"] = p["taux"]
+        out.append(x)
+    conf["projets"] = out
+    conf["plan"] = {k: plan[k] for k in ("salaire", "depenses", "prime", "prime_mois", "prime_poche", "reste_poche")}
+    db.write_settings(conf)
+    with _lock:
+        _cache["key"] = None
+    return {"ok": True}
 
 
 class CibleBody(BaseModel):

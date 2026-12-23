@@ -10,6 +10,7 @@
   --text: #eceeea;
   --text-2: #9aa6a8;
   --accent: #d9ae3f;
+  --sur: #5a9ee0;
   --accent-ink: #10171b;
   --accent-soft: rgba(217, 174, 63, 0.13);
   --up: #5bc27a;
@@ -463,3 +464,24 @@ details summary { min-height: 44px; display: flex; align-items: center; cursor: 
 .btn.danger { background: #5a2623; border-color: #7c3733; color: #ffe1de; }
 .recit { font-size: 18px; line-height: 1.5; max-width: 60ch; }
 @media print { .facts small { color: #555 !important; } }
+
+/* Stratégie */
+.change + .split { margin-top: 18px; }
+.cle { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 8px; } .facts > .sous { padding-left: 18px; }
+.controle { display: flex; gap: 10px; padding: 9px 0; border-top: 1px solid var(--line); } .controle b, .controle small { display: block; }
+.verdict { flex: none; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; font-weight: 700; font-size: 14px; } .verdict.ok { background: #1f3b2b; color: #7fd6a0; } .verdict.non { background: #463612; color: #f2cf6b; }
+.jauge { position: relative; height: 12px; border-radius: 6px; background: var(--sur); margin: 14px 0 4px; } .jauge i { display: block; height: 100%; border-radius: 6px; background: var(--accent); } .jauge em { position: absolute; top: -4px; bottom: -4px; width: 3px; margin-left: -1px; background: var(--text); border-radius: 2px; box-shadow: 0 0 0 2px var(--surface); }
+textarea.input { width: 100%; resize: vertical; min-height: 88px; padding-top: 10px; font: inherit; }
+.cible label { min-width: 0; } .cible > .row { flex: none; flex-wrap: nowrap; }
+.spread > .amount { text-align: right; }
+@media (max-width: 640px) { table.serre .large { display: none; } table.data.serre { min-width: 0; } table.data.serre th, table.data.serre td { white-space: normal; vertical-align: bottom; } }
+
+/* Jauges des poches */
+.bilan-jauges { position: sticky; top: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 16px; margin-bottom: 14px; border-radius: 12px; background: #1f3b2b; } .bilan-jauges.manque { background: #463612; }
+.bilan-jauges .mid { font-size: 21px; line-height: 1.2; display: block; } .bilan-jauges small { color: var(--text); }
+.jauges { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; } .jauges-vue { display: grid; gap: 16px; }
+.reglage { padding-top: 12px; } .reglage .spread { align-items: center; min-height: 44px; }
+.exact { display: flex; align-items: center; gap: 6px; font-weight: 650; flex: none; } .exact .input { width: 112px; min-height: 44px; text-align: right; font-weight: 650; }
+.piste { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 10px; align-items: center; } .piste input { width: 100%; touch-action: pan-y; } .piste .icon-btn { width: 44px; height: 44px; font-size: 20px; } .piste .icon-btn:disabled { opacity: .35; }
+.facts dd.alerte { color: #f2cf6b; }
+@media (max-width: 899.98px) { .jauges { grid-template-columns: minmax(0, 1fr); gap: 16px; } .jauges-vue { display: contents; } .jauges-vue > :last-child { order: 2; } .jauges > .stack { order: 1; } .bilan-jauges .btn { min-height: 44px; } }
