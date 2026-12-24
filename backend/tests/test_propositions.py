@@ -81,3 +81,37 @@ def test_repeating_expense_is_saved_monthly_and_leaves_the_cash_to_other_goals()
     for s in P.calculer(d, None)["scenarios"]:
         v = next(p for p in s["poches"] if p["nom"] == "Vélo")
         assert v["ajout"] == 0 and 35 < v["versement"] < 60
+
+
+def test_chosen_scenario_is_copied_into_the_pockets_and_can_be_undone(monkeypatch):
+    from app import main
+    conf = {"projets": [pocket(id="v", nom="Voiture", cible=1500, date="2029-01-01", reserve=100, versement=10), pocket(id="r", nom="Retraite", cible=50000, date="2060-01-01", placements=100, ferme=True)],
+            "strategie": {"taux_sur": 0}, "banque": {"x": 1}}
+    avant = [dict(x) for x in conf["projets"]]
+
+    def moteur():
+        e = build(conf["projets"])
+        e.plan = {"salaire": 1500, "depenses": 100}
+        return e
+
+    def ecrit(c):
+        conf.clear()
+        conf.update(c)
+    monkeypatch.setattr(main, "engine", moteur)
+    monkeypatch.setattr(main.db, "read_settings", lambda: {**conf, "projets": [dict(x) for x in conf["projets"]]})
+    monkeypatch.setattr(main.db, "write_settings", ecrit)
+    s = next(x for x in moteur().investment_scenarios()["scenarios"] if x["id"] == "equilibre")
+    main.scenario_apply(main.ScenarioBody(profil="equilibre"))
+    v, r = conf["projets"]
+    pv, pr = (next(p for p in s["poches"] if p["id"] == i) for i in "vr")
+    assert (v["reserve"], v["versement"], v["bourse"]) == (pv["ajout"], pv["versement"], 0)
+    assert (r["versement"], r["bourse"], r["securiser"]) == (pr["versement"], 70, 10)
+    assert (v["cible"], v["date"]) == (1500, "2029-01-01") and conf["strategie"]["taux_sur"] == P.LIVRETS["Livret A"][0]
+    main.scenario_undo()
+    assert conf["projets"] == avant and conf["strategie"]["taux_sur"] == 0 and "avant_scenario" not in conf and conf["banque"] == {"x": 1}
+
+
+def test_paused_pocket_is_left_out():
+    e = build([pocket(id="a", nom="A", cible=500, date="2030-01-01"), pocket(id="b", nom="B", cible=500, date="2030-01-01", pause=True)])
+    e.plan = {"salaire": 1500, "depenses": 500}
+    assert [p["nom"] for p in e.investment_scenarios()["scenarios"][0]["poches"]] == ["A"]

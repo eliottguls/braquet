@@ -138,5 +138,6 @@ def calculer(plan: dict, change: dict | None = None) -> dict:
             else:
                 row["bilan"] = {"tenu": 0 < o["premier"] <= p["mois"], "atteint": o["premier"] or None, "retard_rattrape": o["retard"]}
         rows.append(row)
+    actives = [r["bilan"]["tenu"] for r in rows if r["bilan"] and r.get("regle", True)]
     capacite, demande = plan["salaire"] - plan["depenses"], ph[0]["total"] if ph else 0.0
-    return {**plan, "poches": rows, "phases": ph, "capacite": round(capacite, 2), "demande": demande, "ecart": round(capacite - demande, 2)}
+    return {**plan, "poches": rows, "tenus": sum(actives), "actives": len(actives), "phases": ph, "capacite": round(capacite, 2), "demande": demande, "ecart": round(capacite - demande, 2)}

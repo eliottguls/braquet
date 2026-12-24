@@ -52,7 +52,7 @@ periods = ["7J", "1M", "YTD", "1A", "TOUT"]
 urls = ["/api/status", "/api/goals", "/api/imports", "/api/credits", "/api/fees", "/api/diversification"]
 urls += [f"/api/summary?view={v}&period={p}" for v in ("net", "brut", "financier") for p in periods]
 urls += [f"/api/{e}?period={p}" for e in ("accounts", "positions", "analysis") for p in periods]
-urls += ["/api/budget", "/api/conseils", "/api/economies", "/api/performance-mensuelle", "/api/abonnements", "/api/projection", "/api/strategie", "/api/propositions", "/api/dividends", "/api/taxes", "/api/rebalance"]
+urls += ["/api/budget", "/api/conseils", "/api/economies", "/api/performance-mensuelle", "/api/abonnements", "/api/projection", "/api/strategie", "/api/poches", "/api/propositions", "/api/dividends", "/api/taxes", "/api/rebalance"]
 mois = sorted({d.strftime("%Y-%m") for d in tables["mouvements"]["date"] if d})
 urls += [f"/api/budget?mois={m}" for m in mois]
 urls += [f"/api/bilan-mensuel?mois={m}" for m in mois] + ["/api/bilan-mensuel"]

@@ -21,7 +21,7 @@ from pydantic import BaseModel, Field
 
 from . import db, prices
 from .engine import Engine, PERIODS
-from . import acces, banque, budget_prevu, poches, releves, soldes
+from . import acces, banque, budget_prevu, poches, propositions, releves, soldes
 from . import positions as portefeuille
 from .importer import read_workbook
 
@@ -752,7 +752,7 @@ def budget_new_line(body: NouveauPosteBody):
         raise HTTPException(400, "Donne un nom à la catégorie et au poste.")
     p = next((p for p in cfg["postes"] if (p["categorie"], p["poste"]) == (cat, poste)), None)
     if p is None:
-        p = {"categorie": cat, "poste": poste, "prevu": 0.0, "sens": "depense", "reference": {}}
+        p = {"categorie": cat, "poste": poste, "prevu": 0.0, "sens": "invest" if cat == budget_prevu.INVEST else "depense", "reference": {}}
         # à la suite de sa catégorie, sinon après la dernière dépense
         rang = [i for i, x in enumerate(cfg["postes"]) if x["categorie"] == cat] or [i for i, x in enumerate(cfg["postes"]) if x["sens"] != "revenu"]
         cfg["postes"].insert(rang[-1] + 1 if rang else 0, p)
@@ -829,6 +829,7 @@ class ProjetBody(BaseModel):
 def _save_projects(rows: list[dict]) -> dict:
     conf = db.read_settings()
     conf["projets"] = rows
+    conf.pop("avant_scenario", None)         # poches modifiées depuis : plus de retour en arrière possible
     db.write_settings(conf)
     with _lock:
         _cache["key"] = None
@@ -926,7 +927,49 @@ class SituationBody(BaseModel):
 
 @app.get("/api/propositions")
 def investment_scenarios():
-    return engine().investment_scenarios()
+    return {**engine().investment_scenarios(), "annulable": bool(db.read_settings().get("avant_scenario"))}
+
+
+class ScenarioBody(BaseModel):
+    profil: Literal["prudent", "equilibre", "dynamique"]
+
+
+REPRIS = ("versement", "bourse", "securiser", "reserve")
+
+
+@app.post("/api/propositions/reprendre")
+def scenario_apply(body: ScenarioBody):
+    """Recopie le scénario choisi dans les poches, en gardant de quoi revenir en arrière. Aucun argent ne bouge."""
+    d = engine().investment_scenarios()
+    if d["vide"]:
+        raise HTTPException(400, "Crée d'abord un projet.")
+    s = next(x for x in d["scenarios"] if x["id"] == body.profil)
+    conf = db.read_settings()
+    projets, regles = conf.get("projets", []), conf.get("strategie") or {}
+    conf.setdefault("avant_scenario", {"poches": {x["id"]: {k: x.get(k) for k in REPRIS} for x in projets}, "taux_sur": regles.get("taux_sur")})
+    conf["projets"] = propositions.reprendre(projets, s)
+    if not regles.get("taux_sur"):
+        conf["strategie"] = {**regles, "taux_sur": propositions.LIVRETS["Livret A"][0]}
+    db.write_settings(conf)
+    with _lock:
+        _cache["key"] = None
+    return {"ok": True}
+
+
+@app.post("/api/propositions/annuler")
+def scenario_undo():
+    """Remet les poches comme avant la reprise d'un scénario."""
+    conf = db.read_settings()
+    avant = conf.pop("avant_scenario", None)
+    if not avant:
+        raise HTTPException(404, "Rien à annuler.")
+    conf["projets"] = [{**x, **avant["poches"].get(x["id"], {})} for x in conf.get("projets", [])]
+    if conf.get("strategie"):
+        conf["strategie"]["taux_sur"] = avant["taux_sur"] or 0
+    db.write_settings(conf)
+    with _lock:
+        _cache["key"] = None
+    return {"ok": True}
 
 
 @app.post("/api/propositions")
@@ -937,7 +980,7 @@ def investment_situation(body: SituationBody):
     db.write_settings(conf)
     with _lock:
         _cache["key"] = None
-    return engine().investment_scenarios()
+    return investment_scenarios()
 
 
 # ---------------------------------------------------------------- jauges des poches
@@ -1008,6 +1051,7 @@ def pockets_save(body: PlanBody):
             x["taux"] = p["taux"]
         out.append(x)
     conf["projets"] = out
+    conf.pop("avant_scenario", None)
     conf["plan"] = {k: plan[k] for k in ("salaire", "depenses", "prime", "prime_mois", "prime_poche", "reste_poche")}
     db.write_settings(conf)
     with _lock:

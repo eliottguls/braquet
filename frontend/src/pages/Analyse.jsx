@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api, useApi, useApp, fmtEur, fmtSigned, fmtPct, fmtDate, periodLong, colorOf, tone, DEMO } from '../lib.js'
-import { Range } from './Objectifs.jsx'
+import { Range } from './Avenir.jsx'
 import { Link } from 'react-router-dom'
 import { Montant, PeriodChips, Empty, ErrorBox, Repli, Skeleton } from '../components/ui.jsx'
 import { CompareChart, MonthBars, FeesChart, BarList } from '../components/charts.jsx'

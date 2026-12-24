@@ -31,7 +31,7 @@ export default function PrevuReel({ mois, nu = false }) {
     <>
       <td className="r">{eur(r.prevu)}</td>
       <td className="r hide-sm">{eur(r.mois)}</td>
-      {lieux.map((l) => <td key={l.nom} className="r" style={{ color: r.sens !== 'revenu' && r.prevu != null && !bold && l.nom === last && r.reel[l.nom] > r.prevu ? 'var(--down)' : undefined }}>{eur(r.reel[l.nom])}</td>)}
+      {lieux.map((l) => <td key={l.nom} className="r" style={{ color: r.sens === 'depense' && r.prevu != null && !bold && l.nom === last && r.reel[l.nom] > r.prevu ? 'var(--down)' : undefined }}>{eur(r.reel[l.nom])}</td>)}
     </>)
   return (
     <Boite className={classe}>
