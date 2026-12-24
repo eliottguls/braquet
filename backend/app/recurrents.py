@@ -116,7 +116,15 @@ def pair_transfers(rows: list[dict], known: set[str], days: int = 4) -> None:
     """Virement vu des deux côtés (même montant, deux comptes, quelques jours d'écart) : interne au départ comme à l'arrivée.
 
     Il faut qu'un des deux côtés soit déjà reconnu, ou nomme une de ses banques (« CARTE REVOLUT 1234 »). Une ligne
-    classée par une règle (« auto » faux) ne change que si le libellé dit que le virement va vers soi-même (« own »)."""
+    classée par une règle (« auto » faux) ne change que si son libellé dit que le virement va vers soi-même (« own »).
+    Un achat du même montant n'est jamais pris pour l'autre côté d'un virement."""
+    def libre(r):
+        return (r["auto"] or r.get("own")) and not r.get("fixe")
+
+    def achat(r):
+        low = r["libelle"].lower()
+        return low.startswith(("carte ", "ret dab", "prlv", "prelevement")) and not OWN_BANK.search(low)
+
     def mine(r):
         return r.get("own") or str(r["categorie"]).lower() in known or bool(OWN_BANK.search(r["libelle"].lower()))
     out: dict[float, list[dict]] = {}
@@ -124,14 +132,14 @@ def pair_transfers(rows: list[dict], known: set[str], days: int = 4) -> None:
         if r["montant"] < 0:
             out.setdefault(round(-r["montant"], 2), []).append(r)
     for a in sorted((r for r in rows if r["montant"] > 0), key=lambda r: r["date"]):
-        cands = [d for d in out.get(round(a["montant"], 2), []) if d["id_compte"] != a["id_compte"]
+        cands = [d for d in out.get(round(a["montant"], 2), []) if d["id_compte"] != a["id_compte"] and libre(d) and not achat(d)
                  and abs((d["date"] - a["date"]).days) <= days and (mine(d) or mine(a))]
         if not cands:
             continue
         d = min(cands, key=lambda d: abs((d["date"] - a["date"]).days))
         out[round(a["montant"], 2)] = [x for x in out[round(a["montant"], 2)] if x is not d]
         for r in (a, d):
-            if (r["auto"] or a.get("own") or d.get("own")) and str(r["categorie"]).lower() not in known:
+            if libre(r) and str(r["categorie"]).lower() not in known:
                 r["categorie"] = "Virement interne"
 
 

@@ -30,6 +30,7 @@ App locale perso de suivi de patrimoine, inspirée de Finary, alimentée par les
 - Virements entre ses propres comptes : `recurrents.own_transfer`, jamais des dépenses. Abonnements, calendrier et prévision : `recurrents.py`.
 - Français simple, période toujours précisée, zones tactiles de 44 px, API en `no-store`.
 - Noms affichés des opérations : `engine.label_name` (nom choisi dans `settings.json`, sinon `recurrents.nice`). Règles évidentes de classement : `budget_prevu.EVIDENTS`, jamais prioritaires sur celles de l'utilisateur.
+- Classement : `budget_prevu.classer` (un paiement seul = `exceptions`, un mot-clé = `regles`, qui doit commencer un mot du libellé). Le dernier choix de l'utilisateur gagne toujours sur le paiement touché. Un poste avec `suivi` est un projet payé petit à petit : total depuis le début dans Budget (`engine._suivis`).
 - « Il reste » = reçu − dépensé − mis de côté, partout.
 - Gain hors versements : une seule définition, `engine.period_gain`, pour tous les écrans (testée).
 - Abonnements : tous les comptes qui ont des mouvements sont lus, compte par compte (`recurrents.detect`). Un virement vu des deux côtés est interne (`pair_transfers`).

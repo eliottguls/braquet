@@ -3,12 +3,16 @@
 Tout est dans data/budget.json (jamais versionné) :
 - postes : catégorie, poste, montant mensuel prévu, sens (depense | revenu), référence par lieu (moyenne déjà connue) ;
 - lieux : dans l'ordre ; le premier court depuis le début, les suivants à partir de leur date (vide = pas encore) ;
-- regles : mot-clé du libellé -> poste. Elles passent avant celles du classeur.
+- regles : mot-clé du libellé -> poste. Elles passent avant celles du classeur ;
+- exceptions : un seul paiement -> poste. Elles passent avant toutes les règles ;
+- suivi (dans un poste) : projet suivi depuis le début, avec un budget total et ce qui a été payé hors des comptes.
 """
 from __future__ import annotations
 
 import datetime as dt
 import json
+import re
+from functools import lru_cache
 from pathlib import Path
 
 import pandas as pd
@@ -29,6 +33,47 @@ def save(path: Path, cfg: dict) -> None:
     path.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
+@lru_cache(maxsize=2048)
+def _motif(mot: str) -> re.Pattern:
+    return re.compile(r"(?<![^\W\d_])" + re.escape(mot))
+
+
+def contient(mot: str, libelle: str) -> bool:
+    """Le mot-clé commence un mot du libellé : « station » reconnaît « STATION U », pas « Playstation »."""
+    return bool(mot) and bool(_motif(mot).search(" ".join(str(libelle).lower().split()) + " "))
+
+
+def cle(date, libelle, montant) -> tuple:
+    return (str(date)[:10], str(libelle), round(float(montant), 2))
+
+
+def exceptions(cfg: dict | None) -> dict:
+    return {cle(x["date"], x["libelle"], x["montant"]): (x["categorie"], x["poste"]) for x in (cfg or {}).get("exceptions", [])}
+
+
+def classer(cfg: dict, mot: str, categorie: str, poste: str, mouvement: dict | None, seul: bool) -> None:
+    """Classe un paiement seul, ou tous ceux qui contiennent le mot-clé. Le paiement touché prend toujours le poste choisi."""
+    k = cle(**mouvement) if mouvement else None
+    if k:
+        cfg["exceptions"] = [x for x in cfg.get("exceptions", []) if cle(x["date"], x["libelle"], x["montant"]) != k]
+    vise = {"categorie": categorie, "poste": poste}
+    if not seul:
+        cfg["regles"] = [r for r in cfg["regles"] if r["mot"] != mot] + [{"mot": mot, **vise}]
+        if not k:
+            return
+        # une ancienne règle plus longue sur ce même paiement l'emporterait : le dernier choix la remplace
+        cfg["regles"] = [r for r in cfg["regles"] if r["mot"] == mot or len(r["mot"]) <= len(mot) or not contient(r["mot"], k[1])]
+        hit = next((r for r in rule_rows(cfg) if contient(r["mot_cle"], k[1])), None)
+        if hit and (hit["categorie"], hit["sous_categorie"]) == (categorie, poste):
+            return
+    if k:
+        cfg["exceptions"].append({"date": k[0], "libelle": k[1], "montant": k[2], **vise})
+
+
+def _suivi(x) -> dict | None:
+    return {"budget": float(x["budget"]) if x.get("budget") else None, "hors_comptes": float(x.get("hors_comptes") or 0)} if x else None
+
+
 def validate(raw: dict) -> dict:
     """Garde seulement les champs attendus ; lève ValueError si le fichier n'est pas un budget."""
     if not isinstance(raw, dict) or not raw.get("postes") or not raw.get("lieux"):
@@ -36,13 +81,16 @@ def validate(raw: dict) -> dict:
     try:
         postes = [{"categorie": str(p["categorie"]), "poste": str(p["poste"]), "prevu": float(p.get("prevu") or 0),
                    "sens": "revenu" if p.get("sens") == "revenu" else "depense",
-                   "reference": {str(k): float(v) for k, v in (p.get("reference") or {}).items()}} for p in raw["postes"]]
+                   "reference": {str(k): float(v) for k, v in (p.get("reference") or {}).items()},
+                   **({"suivi": _suivi(p["suivi"])} if p.get("suivi") else {})} for p in raw["postes"]]
         lieux = [{"nom": str(x["nom"]), "debut": dt.date.fromisoformat(x["debut"]).isoformat() if x.get("debut") else None}
                  for x in raw["lieux"]]
         regles = [{k: str(r[k]) for k in ("mot", "categorie", "poste")} for r in raw.get("regles", [])]
+        exc = [{**{k: str(x[k]) for k in ("date", "libelle", "categorie", "poste")}, "montant": float(x["montant"])}
+               for x in raw.get("exceptions", [])]
     except (KeyError, TypeError, AttributeError) as exc:
         raise ValueError(f"Budget illisible : {exc}") from exc
-    return {"postes": postes, "lieux": lieux, "regles": regles}
+    return {"postes": postes, "lieux": lieux, "regles": regles, "exceptions": exc}
 
 
 # classements évidents, utilisés seulement si le budget contient ce poste et qu'aucune règle de l'utilisateur ne dit autre chose

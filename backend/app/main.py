@@ -79,7 +79,8 @@ def engine() -> Engine:
     with _lock:
         if _cache["key"] != key or _cache["engine"] is None:
             tables = db.load_tables()
-            extra = budget_prevu.rule_rows(budget_prevu.load(f))
+            cfg = budget_prevu.load(f)
+            extra = budget_prevu.rule_rows(cfg)
             if extra:      # les règles choisies dans l'app passent avant celles du classeur
                 tables["regles"] = pd.DataFrame(extra + tables["regles"].to_dict("records"))
             e = Engine(tables, db.load_prices())
@@ -87,6 +88,8 @@ def engine() -> Engine:
             sessions = (conf.get("banque") or {}).get("sessions", [])
             e.owner = banque.owner(sessions)
             e.banques_vides = [x["banque"] for x in sessions if x.get("statut") == "active" and not x.get("comptes")]
+            e.exceptions = budget_prevu.exceptions(cfg)
+            e.suivis = [{"categorie": p["categorie"], "poste": p["poste"], **p["suivi"]} for p in (cfg or {}).get("postes", []) if p.get("suivi")]
             e.noms = conf.get("noms", {})
             e.cible = conf.get("cible", {})
             e.projets = conf.get("projets", [])
@@ -677,6 +680,9 @@ async def budget_load(file: UploadFile = File(...)):
     old = budget_prevu.load(_budget_file())
     if old:      # garde les règles et les dates déjà choisies dans l'app
         cfg["regles"] = list({r["mot"]: r for r in cfg["regles"] + old["regles"]}.values())
+        cfg["exceptions"] = cfg["exceptions"] or old.get("exceptions", [])
+        connus = {(p["categorie"], p["poste"]) for p in cfg["postes"]}
+        cfg["postes"] += [p for p in old["postes"] if p.get("suivi") and (p["categorie"], p["poste"]) not in connus]
         dates = {x["nom"]: x["debut"] for x in old["lieux"]}
         for x in cfg["lieux"]:
             x["debut"] = x["debut"] or dates.get(x["nom"])
@@ -718,22 +724,67 @@ def budget_amount(body: PosteBody):
     return {"ok": True}
 
 
-class RegleBody(BaseModel):
-    mot: str
+class SuiviBody(BaseModel):
+    budget: float | None = Field(None, ge=0)
+    hors_comptes: float = Field(0, ge=0)
+
+
+class NouveauPosteBody(BaseModel):
     categorie: str
     poste: str
+    suivi: SuiviBody | None = None
+
+
+@app.post("/api/budget/poste/nouveau")
+def budget_new_line(body: NouveauPosteBody):
+    """Ajoute un poste de dépense, ou change le suivi d'un poste qui existe déjà."""
+    cfg = _budget_edit()
+    cat, poste = " ".join(body.categorie.split())[:40], " ".join(body.poste.split())[:60]
+    if not cat or not poste or cat.lower() in ("à classer", "à catégoriser", budget_prevu.INTERNE.lower()):
+        raise HTTPException(400, "Donne un nom à la catégorie et au poste.")
+    p = next((p for p in cfg["postes"] if (p["categorie"], p["poste"]) == (cat, poste)), None)
+    if p is None:
+        p = {"categorie": cat, "poste": poste, "prevu": 0.0, "sens": "depense", "reference": {}}
+        # à la suite de sa catégorie, sinon après la dernière dépense
+        rang = [i for i, x in enumerate(cfg["postes"]) if x["categorie"] == cat] or [i for i, x in enumerate(cfg["postes"]) if x["sens"] != "revenu"]
+        cfg["postes"].insert(rang[-1] + 1 if rang else 0, p)
+    elif not body.suivi:
+        raise HTTPException(400, "Ce poste existe déjà.")
+    if body.suivi:
+        p["suivi"] = {"budget": body.suivi.budget or None, "hors_comptes": body.suivi.hors_comptes}
+    budget_prevu.save(_budget_file(), cfg)
+    return {"ok": True}
+
+
+class MouvementBody(BaseModel):
+    date: dt.date
+    libelle: str
+    montant: float
+
+
+class RegleBody(BaseModel):
+    mot: str = ""
+    categorie: str
+    poste: str
+    mouvement: MouvementBody | None = None
+    seul: bool = False          # classer ce paiement seulement, sans règle
 
 
 @app.post("/api/budget/regle")
 def budget_rule(body: RegleBody):
     cfg = _budget_edit()
     mot = " ".join(body.mot.lower().split())
-    if len(mot) < 3:
+    mv = body.mouvement.model_dump() if body.mouvement else None
+    if body.seul and not mv:
+        raise HTTPException(400, "Paiement à classer manquant.")
+    if not body.seul and len(mot) < 3:
         raise HTTPException(400, "Mot-clé trop court : garde au moins 3 lettres.")
     if body.categorie != budget_prevu.INTERNE and not any(
             (p["categorie"], p["poste"]) == (body.categorie, body.poste) for p in cfg["postes"]):
         raise HTTPException(400, "Poste inconnu.")
-    cfg["regles"] = [r for r in cfg["regles"] if r["mot"] != mot] + [{"mot": mot, "categorie": body.categorie, "poste": body.poste}]
+    if mv and not body.seul and not budget_prevu.contient(mot, mv["libelle"]):
+        raise HTTPException(400, f"« {mot} » n'est pas dans le libellé de ce paiement : {mv['libelle']}")
+    budget_prevu.classer(cfg, mot, body.categorie, body.poste, mv, body.seul)
     budget_prevu.save(_budget_file(), cfg)
     return {"ok": True}
 

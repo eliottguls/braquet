@@ -1,7 +1,7 @@
-import { useState } from 'react'
-import { Link, NavLink } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { Link, NavLink, useSearchParams } from 'react-router-dom'
 import PrevuReel, { Classer } from '../components/PrevuReel.jsx'
-import { DEMO, useApi, useApp, fmtEur, fmtSigned, fmtDate, colorOf } from '../lib.js'
+import { DEMO, api, useApi, useApp, fmtEur, fmtSigned, fmtDate, colorOf } from '../lib.js'
 import { Montant, Empty, ErrorBox, Repli, Skeleton } from '../components/ui.jsx'
 import { BudgetSankey, TrendBars } from '../components/charts.jsx'
 
@@ -14,11 +14,18 @@ const NOM = (c) => (c === 'À catégoriser' ? 'À classer' : c)
 
 export default function Budget() {
   const { status } = useApp()
-  const [mois, setMois] = useState(null)
-  const [cat, setCat] = useState(null)
+  // dans l'adresse : le mois et la catégorie ouverts restent en place quand les données changent
+  const [params, setParams] = useSearchParams()
+  const mois = params.get('mois'), cat = params.get('cat')
+  const aller = (m, c) => setParams({ ...(m ? { mois: m } : {}), ...(c ? { cat: c } : {}) }, { replace: true })
+  const setCat = (c) => aller(mois, c)
   const [tout, setTout] = useState(false)
-  const { data: b, error, loading } = useApi(`/api/budget${mois ? `?mois=${mois}` : ''}`)
-  const { data: c } = useApi('/api/conseils')
+  const { data: b, error, loading, reload } = useApi(`/api/budget${mois ? `?mois=${mois}` : ''}`)
+  const { data: c, reload: reloadC } = useApi('/api/conseils')
+  const [info, setInfo] = useState(null)
+  const [tour, setTour] = useState(0)
+  const fait = (msg) => { setInfo(msg); setTour((n) => n + 1); reload(); reloadC() }
+  useEffect(() => { if (!info) return; const t = setTimeout(() => setInfo(null), 4000); return () => clearTimeout(t) }, [info, tour])
   const top = (x) => <div className="topbar"><h1>Budget</h1><BudgetTabs />{x}</div>
   if (status && !status.donnees) return <>{top()}<Empty /></>
   if (!b) return <>{top()}{error ? <ErrorBox error={error} /> : <Skeleton hero />}</>
@@ -30,7 +37,7 @@ export default function Budget() {
       {!DEMO && <div style={{ marginTop: 16 }}><PrevuReel /></div>}
     </>)
   const months = b.mois_disponibles, idx = months.indexOf(b.mois)
-  const set = (m) => { if (m) { setMois(m); setCat(null); setTout(false) } }
+  const set = (m) => { if (m) { aller(m); setTout(false) } }
   const p = b.precedent
   const ecart = p ? b.depenses - p.depenses : null
   const max = Math.max(1, ...b.categories.map((x) => Math.max(x.valeur, x.precedent || 0)))
@@ -72,31 +79,33 @@ export default function Budget() {
           <div className="card-title"><h2>{cat ? NOM(cat) : 'Derniers mouvements'}</h2>{cat && <button className="link plain" onClick={() => setCat(null)}>Tout afficher</button>}</div>
           {tx.length === 0 && <p className="muted">Aucun paiement ce mois-ci.</p>}
           {vus.map((t, i) => (
-            <div key={i} className="money-row tx"><i style={{ background: colorOf('budget', t.categorie) }} />
-              <span className="grow"><b title={t.libelle}>{t.nom}</b><span className="tx-sub"><small>{fmtDate(t.date, { day: 'numeric', month: 'short' })}, {NOM(t.sous_categorie || t.categorie)}</small>{!DEMO && <Classer t={t} />}</span></span>
+            <div key={`${t.date}${t.libelle}${t.montant}-${i}`} className="money-row tx"><i style={{ background: colorOf('budget', t.categorie) }} />
+              <span className="grow"><b title={t.libelle}>{t.nom}</b><span className="tx-sub"><small>{fmtDate(t.date, { day: 'numeric', month: 'short' })}, {NOM(t.sous_categorie || t.categorie)}</small>{!DEMO && <Classer t={t} fait={fait} />}</span></span>
               <b className={'num ' + (t.montant > 0 ? 'up' : '')}>{t.montant > 0 ? '+' : ''}{fmtEur(t.montant, 2)}</b></div>))}
           {vus.length < tx.length && <button className="btn" style={{ width: '100%', marginTop: 12 }} onClick={() => setTout(true)}>Voir les {tx.length} mouvements</button>}
         </section>
 
         <aside className="home-side">
+          {b.suivis?.map((s) => <Suivi key={s.categorie + s.poste} s={s} fait={fait} />)}
           {encours && <section className="card"><h2>Fin de mois estimée</h2><Montant as="div" id="fin-mois" className="mid num" value={c.solde_fin_mois} />
             <div style={{ marginTop: 8 }}>{[['Sur tes comptes courants', c.solde], ['Revenus attendus', c.entrees_prevues], ['Paiements réguliers', -c.sorties_prevues], [`Dépenses courantes, ${c.jours_restants} j`, -c.depenses_courantes]].filter(([, v]) => Math.abs(v) > 0.5).map(([l, v]) => <div key={l} className="spread small" style={{ padding: '5px 0' }}><span className="muted">{l}</span><span className="num">{fmtEur(v)}</span></div>)}</div>
             <small>Estimation d'après tes 6 derniers mois.</small></section>}
-          {!DEMO && b.a_classer.length > 0 && <AClasser b={b} />}
+          {!DEMO && b.a_classer.length > 0 && <AClasser b={b} fait={fait} />}
           <Link to="/abonnements" className="card tap"><h2>Abonnements et factures</h2><div className="mid num">{fmtEur(b.abonnements_total, 2)}</div><small>par mois, {b.abonnements.length} paiement{b.abonnements.length > 1 ? 's réguliers' : ' régulier'}</small><span className="link">Voir le calendrier</span></Link>
         </aside>
       </div>
 
       <div className="stack" style={{ marginTop: 28 }}>
-        {!DEMO && <Repli titre="Prévu et réel" texte="Ton budget pour chaque poste, par lieu de vie"><PrevuReel mois={b.mois} nu /></Repli>}
+        {!DEMO && <Repli titre="Prévu et réel" texte="Ton budget pour chaque poste, par lieu de vie"><PrevuReel key={tour} mois={b.mois} nu /></Repli>}
         <Repli titre="Du revenu aux dépenses" texte={`Le trajet de ton argent en ${nomMois(b.mois)}`}><BudgetSankey data={b.flux} /></Repli>
         <Repli titre="Sur 12 mois" texte="Reçu, dépensé et mis de côté"><TrendBars data={b.tendance} /></Repli>
       </div>
+      <div className="toast" role="status">{info && <span>✓ {info}</span>}</div>
     </>
   )
 }
 
-function AClasser({ b }) {
+function AClasser({ b, fait }) {
   const [n, setN] = useState(4)
   return (
     <section className="card">
@@ -104,8 +113,46 @@ function AClasser({ b }) {
       <p className="muted small" style={{ marginTop: 0 }}>Classe un marchand une fois : tous ses paiements suivent, passés et futurs.</p>
       {b.a_classer.slice(0, n).map((g) => (
         <div key={g.libelle} className="todo"><span className="spread"><b className="grow">{g.nom}</b><span className="num">{fmtEur(g.montant)}</span></span>
-          <small>{g.nb} fois en 12 mois</small><Classer t={g} /></div>))}
+          <small>{g.nb} fois en 12 mois</small><Classer t={g} fait={fait} /></div>))}
       {n < b.a_classer.length && <button className="link plain" onClick={() => setN(n + 6)}>En voir plus</button>}
+    </section>
+  )
+}
+
+// Projet payé petit à petit : le total depuis le premier paiement, tous mois confondus
+function Suivi({ s, fait }) {
+  const [edit, setEdit] = useState(false)
+  const [tout, setTout] = useState(false)
+  const [err, setErr] = useState(null)
+  const nombre = (v) => Number(String(v).replace(/\s/g, '').replace(',', '.')) || 0
+  const save = async (e) => {
+    e.preventDefault(); setErr(null)
+    const f = new FormData(e.currentTarget)
+    try {
+      await api('/api/budget/poste/nouveau', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ categorie: s.categorie, poste: s.poste, suivi: { budget: nombre(f.get('budget')) || null, hors_comptes: nombre(f.get('hors')) } }) })
+      setEdit(false); fait(`${s.poste} : enregistré`)
+    } catch (x) { setErr(x) }
+  }
+  const vus = tout ? s.paiements : s.paiements.slice(0, 5)
+  const pct = s.budget ? Math.min(100, s.paye / s.budget * 100) : 0
+  return (
+    <section className="card">
+      <h2>{s.poste}</h2>
+      <Montant as="div" id={`suivi-${s.poste}`} className="mid num" value={s.paye} />
+      <small>{s.depuis ? `payés depuis le ${fmtDate(s.depuis)}` : 'Aucun paiement classé ici'}</small>
+      {s.budget ? <><span className="cat-bar"><i style={{ width: `${pct}%`, background: colorOf('budget', s.categorie) }} /></span>
+        <small className="num">{s.reste >= 0 ? `Reste ${fmtEur(s.reste)}` : `Dépassé de ${fmtEur(-s.reste)}`} sur un budget de {fmtEur(s.budget)}</small></>
+        : <small>Pas encore de budget total.</small>}
+      <div style={{ marginTop: 10 }}>
+        {vus.map((p, i) => <div key={i} className="spread small" style={{ padding: '5px 0' }}><span><span className="muted">{fmtDate(p.date, { day: 'numeric', month: 'short' })}</span> {p.nom}</span><span className="num">{fmtEur(p.montant, 2)}</span></div>)}
+        {s.hors_comptes > 0 && <div className="spread small" style={{ padding: '5px 0' }}><span>Payé hors de tes comptes, en espèces par exemple</span><span className="num">{fmtEur(s.hors_comptes, 2)}</span></div>}
+        {vus.length < s.paiements.length && <button className="link plain" onClick={() => setTout(true)}>Voir les {s.paiements.length} paiements</button>}
+      </div>
+      {!DEMO && (edit ? <form onSubmit={save} style={{ marginTop: 10 }}>
+        <div className="champs"><label>Budget total, en euros<input className="input num" name="budget" inputMode="decimal" defaultValue={s.budget ? String(s.budget).replace('.', ',') : ''} /></label>
+          <label>Déjà payé hors de tes comptes<input className="input num" name="hors" inputMode="decimal" defaultValue={s.hors_comptes ? String(s.hors_comptes).replace('.', ',') : ''} /></label></div>
+        <div className="row" style={{ marginTop: 12 }}><button className="btn primary">Enregistrer</button><button type="button" className="btn" onClick={() => setEdit(false)}>Annuler</button></div><ErrorBox error={err} /></form>
+        : <button className="class-btn" onClick={() => setEdit(true)}>{s.budget ? 'Changer le budget' : 'Fixer le budget'}</button>)}
     </section>
   )
 }

@@ -451,9 +451,14 @@ button.plain { background: none; border: 0; padding: 0; cursor: pointer; font: i
 .todo { padding: 10px 0 0; border-top: 1px solid var(--line); }
 .sub-row > .class-btn { margin: 0; }
 .tx-sub { display: flex; align-items: center; gap: 0 12px; margin: -10px 0 0; } .tx-sub > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tx-sub:has(.row) { flex-wrap: wrap; margin: 0 0 10px; }
+.tx-sub:has(.classer) { flex-wrap: wrap; margin: 0 0 10px; }
 @media (max-width: 640px) { table.serre th, table.serre td { padding-left: 4px; padding-right: 4px; } table.serre td:first-child { overflow-wrap: anywhere; } }
 .class-btn { flex: none; white-space: nowrap; }
+
+.classer { width: 100%; display: grid; gap: 8px; padding: 10px 0 4px; } .classer label:not(.radio) { display: grid; gap: 6px; font-size: 13px; color: var(--text-2); } .classer .select { width: 100%; color: var(--text); }
+.toast { position: fixed; z-index: 30; left: 0; right: 0; bottom: calc(88px + env(safe-area-inset-bottom)); display: grid; justify-items: center; pointer-events: none; padding: 0 18px; }
+.toast span { background: var(--surface-2); border: 1px solid var(--border); border-radius: 999px; padding: 11px 18px; font-size: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, .6); animation: monte .3s var(--ease-out); }
+@media (min-width: 768px) { .toast { bottom: 28px; } }
 
 /* Placements */
 .compare { margin: 14px 0; max-width: 68ch; }

@@ -152,7 +152,7 @@ class Account:
         return self.type == "Crédit"
 
 
-from . import compositions, recurrents  # noqa: E402
+from . import budget_prevu, compositions, recurrents  # noqa: E402
 
 
 class Engine:
@@ -1406,7 +1406,7 @@ class Engine:
         mv = self.t.get("mouvements", pd.DataFrame())
         if not len(mv):
             return pd.DataFrame(columns=["date", "id_compte", "libelle", "montant", "categorie", "sous_categorie", "mois"])
-        rules = [(str(r["mot_cle"]).lower(), r["categorie"], r.get("sous_categorie"))
+        rules = [(" ".join(str(r["mot_cle"]).lower().split()) + (" " if str(r["mot_cle"]).endswith(" ") else ""), r["categorie"], r.get("sous_categorie"))
                  for r in self.t.get("regles", pd.DataFrame()).to_dict("records") if r.get("mot_cle") and r.get("categorie")]
         rows = []
         for r in mv.to_dict("records"):
@@ -1415,9 +1415,11 @@ class Engine:
             lib = str(r.get("libelle") or "")
             cat, sub, auto = r.get("categorie"), None, False
             soi = recurrents.own_transfer(lib, set(self.owner))
-            if cat is None or (isinstance(cat, float) and math.isnan(cat)) or not str(cat).strip():
-                low = lib.lower()
-                hit = next(((c, sc) for k, c, sc in rules if k and k in low), None)
+            seul = self.exceptions.get(budget_prevu.cle(r["date"], lib, r["montant"])) if self.exceptions else None
+            if seul:                               # ce paiement a été classé à part
+                cat, sub = seul
+            elif cat is None or (isinstance(cat, float) and math.isnan(cat)) or not str(cat).strip():
+                hit = next(((c, sc) for k, c, sc in rules if budget_prevu.contient(k, lib)), None)
                 bank = r.get("categorie_banque")
                 bank = str(bank).strip() if bank is not None and not (isinstance(bank, float) and math.isnan(bank)) else ""
                 auto = not hit
@@ -1426,12 +1428,14 @@ class Engine:
                     own = "Virement interne"       # l'arrivée ne compte pas : le départ est déjà compté
                 cat, sub = hit if hit else (own, None) if own else ((bank, None) if bank else ("À catégoriser", None))
             rows.append({"date": pd.Timestamp(r["date"]), "id_compte": r.get("id_compte"), "libelle": lib,
-                         "montant": float(r["montant"]), "categorie": cat, "sous_categorie": sub, "auto": auto, "own": bool(soi)})
+                         "montant": float(r["montant"]), "categorie": cat, "sous_categorie": sub, "auto": auto, "own": bool(soi), "fixe": bool(seul)})
         recurrents.pair_transfers(rows, self.INTERNAL | self.SAVINGS)
-        df = pd.DataFrame(rows).drop(columns=["auto", "own"])
+        df = pd.DataFrame(rows).drop(columns=["auto", "own", "fixe"])
         df["mois"] = df["date"].dt.strftime("%Y-%m")
         return df
 
+    exceptions: dict = {}                   # un paiement (date, libellé, montant) -> (catégorie, poste)
+    suivis: list = []                       # postes suivis depuis le début (budget_prevu, « suivi »)
     owner: frozenset = frozenset()          # prénom et nom du titulaire, pour reconnaître ses propres virements
     banques_vides: list = []                # banques reliées qui n'ont transmis aucun compte
     abos_ignores: frozenset = frozenset()
@@ -1567,6 +1571,18 @@ class Engine:
             out.append({"annee": y, "mois": [r.get(i) for i in range(1, 13)], "total": _r((tot - 1) * 100)})
         return {"annees": out}
 
+    def _suivis(self, df: pd.DataFrame) -> list[dict]:
+        """Projets payés petit à petit : total depuis le premier paiement, tous mois confondus."""
+        out = []
+        for s in self.suivis:
+            g = df[(df["categorie"] == s["categorie"]) & (df["sous_categorie"] == s["poste"])].sort_values("date", ascending=False)
+            paye = float(-g["montant"].sum()) + s["hors_comptes"]
+            out.append({**s, "paye": _r(paye), "reste": _r(s["budget"] - paye) if s["budget"] else None,
+                        "depuis": g["date"].min().date().isoformat() if len(g) else None,
+                        "paiements": [{"date": r["date"].date().isoformat(), "nom": self.label_name(r["libelle"]), "montant": _r(-r["montant"])}
+                                      for r in g.to_dict("records")]})
+        return out
+
     def budget(self, mois: str | None = None) -> dict:
         df = self._budget_frame()
         if not len(df):
@@ -1637,6 +1653,7 @@ class Engine:
                 "a_classer": groups[:30], "a_classer_total": len(groups),
                 "revenus": _r(rev), "depenses": _r(dep), "epargne": _r(epa), "restant": _r(rev - dep - epa),
                 "taux_epargne": _r(epa / rev * 100, 1) if rev > 0 else None,
+                "suivis": self._suivis(df),
                 "categories": cats, "revenus_detail": incomes,
                 "flux": {"nodes": nodes, "links": links} if links else None,
                 "tendance": trend,

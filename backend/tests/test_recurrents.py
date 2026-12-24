@@ -178,3 +178,24 @@ def test_service_declared_yearly_counts_per_month():
     c = e.subscription_calendar("2027-04")
     assert c["vus_une_fois"] == [] and c["par_mois"] == 2.5 and c["par_an"] == 30
     assert c["series"][0]["frequence"] == "annuel" and c["evenements"][0]["date"] == "2027-04-25"
+
+
+def test_purchase_of_the_same_amount_is_not_a_transfer():
+    rows = [{"date": "2026-11-05", "id_compte": "CMB", "libelle": "CARTE 04/11 RESTAURANT ENTRE X", "montant": -50.0},
+            {"date": "2026-10-31", "id_compte": "CMB", "libelle": "vers REVOLUT PERSO de DUPONT GUILLAUME", "montant": -50.0},
+            {"date": "2026-11-03", "id_compte": "REV", "libelle": "de DUPONT GUILLAUME Payment from Dupont Guillaume", "montant": 50.0}]
+    e = _engine(rows)
+    e.t["regles"] = pd.DataFrame([{"mot_cle": "restaurant entre", "categorie": "Charges", "sous_categorie": "Courses"}])
+    assert e.budget("2026-11")["depenses"] == 50 and e.budget("2026-10")["depenses"] == 0
+
+
+def test_project_followed_since_the_first_payment():
+    e = _engine([{"date": "2026-10-26", "id_compte": "A", "libelle": "RET DAB VILLE", "montant": -500.0},
+                 {"date": "2026-11-02", "id_compte": "A", "libelle": "VIR INST vers PAUL", "montant": -100.0},
+                 {"date": "2026-11-20", "id_compte": "A", "libelle": "VIR INST vers PAUL", "montant": -10.0}])
+    e.exceptions = {("2026-10-26", "RET DAB VILLE", -500.0): ("4L", "4L"), ("2026-11-02", "VIR INST vers PAUL", -100.0): ("4L", "4L")}
+    e.suivis = [{"categorie": "4L", "poste": "4L", "budget": 1000.0, "hors_comptes": 175.0}]
+    b = e.budget("2026-11")
+    s = b["suivis"][0]
+    assert (s["paye"], s["reste"], s["depuis"], len(s["paiements"])) == (775, 225, "2026-10-26", 2)
+    assert {c["nom"]: c["valeur"] for c in b["categories"]} == {"4L": 100, "À catégoriser": 10}
