@@ -74,9 +74,10 @@ export default function Economies() {
           </section>}
         </div>
         {s && <section className="card eco">
-          <div className="eco-haut"><h2>Argent qui dort</h2><span className="eco-gain">+{fmtEur(s.gain)} par an</span></div>
-          <p>Tu as {fmtEur(s.solde)} sur tes comptes courants. {fmtEur(s.libre)} sur un livret A rapporteraient environ {fmtEur(s.gain)} par an, en gardant {fmtEur(s.garde)} de côté sur le compte.</p>
-          <p className="muted">Ce gain n'est pas compté dans le total. Taux de {fmtPct(s.taux, false)} depuis le <a href={s.source} target="_blank" rel="noreferrer">{fmtDate(s.depuis)}</a>, dans la limite de {fmtEur(s.plafond)} de versements, à vérifier si ton livret est déjà rempli.</p>
+          <div className="eco-haut"><h2>Argent qui dort</h2>{s.gain > 0 && <span className="eco-gain">+{fmtEur(s.gain)} par an</span>}</div>
+          <p>Tu as {fmtEur(s.solde)} sur tes comptes courants. {s.libre > 0 ? <>Il reste {fmtEur(s.libre)} de place sur ton livret A : ils rapporteraient environ {fmtEur(s.gain)} par an.</> : 'Ton livret A est plein.'}</p>
+          {s.dort >= 500 && <p>Pour les {fmtEur(s.dort)} suivants, regarde les <Link to="/propositions">scénarios de placement</Link>.</p>}
+          <p className="muted">Compté en gardant deux mois de dépenses sur le compte, et à part du total. Livret A : {fmtPct(s.taux, false)} depuis le <a href={s.source} target="_blank" rel="noreferrer">{fmtDate(s.depuis)}</a>, {fmtEur(s.plafond)} de versements au plus.</p>
         </section>}
         {n.nb > 0 && <section className="card eco">
           <h2 style={{ margin: 0 }}>Ce que l'analyse ne voit pas</h2>

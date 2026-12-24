@@ -152,7 +152,7 @@ class Account:
         return self.type == "Crédit"
 
 
-from . import budget_prevu, compositions, economies, recurrents  # noqa: E402
+from . import budget_prevu, compositions, economies, propositions, recurrents  # noqa: E402
 
 
 class Engine:
@@ -1148,6 +1148,35 @@ class Engine:
                 "depenses": _r(hab["depenses"]), "epargne": _r(hab["epargne"]), "comptes": self.goals()["comptes"],
                 "hypotheses": {"rendement": _r(self.hyp_num("rendement_actions", 0.05) * 100, 1), "volatilite": _r(self.hyp_num("volatilite_actions", 0.15) * 100, 1)}}
 
+    def investment_scenarios(self) -> dict:
+        """Trois scénarios d'investissement calculés sur les comptes, les poches et le budget (voir `propositions`)."""
+        c, hab = self.plan, self.saving_habits()
+        comptes: dict[str, float] = {}
+        salariale = 0.0
+        for a in self.accounts.values():
+            v = float(a.value.iloc[-1])
+            t = "Livret Jeune" if a.category == "Livrets" and "jeune" in a.nom.lower() else a.type
+            if a.category == "Livrets" and t not in propositions.LIVRETS:
+                t = "Compte courant"        # livret bancaire : argent disponible, à replacer
+            if t == "Compte courant" or t in propositions.LIVRETS:
+                comptes[t] = comptes.get(t, 0.0) + v
+            elif t in ("PEE", "PERCOL"):
+                salariale += v
+        poches = []
+        for x in self.projets:
+            _, stock = self._pocket_money(x)
+            poches.append({"id": x["id"], "nom": x["nom"], "cible": float(x["cible"]) if x.get("cible") else None, "date": x.get("date"), "couleur": x.get("couleur"),
+                           "mois": self._months_to(self.today, x.get("date")), "bourse": stock, "ailleurs": float(x.get("ailleurs") or 0), "ferme": bool(x.get("ferme"))})
+        dep = c.get("depenses") if c.get("depenses") is not None else max(0.0, hab["depenses"] or 0.0)
+        capacite = float(c["salaire"]) - float(dep) if c.get("salaire") is not None else float(hab["epargne"] or 0.0)
+        suivis = self._suivis(self._budget_frame()) if self.suivis else []
+        inv = self._placed()
+        return propositions.calculer({
+            "comptes": comptes, "salariale": salariale, "poches": poches, "depenses": float(dep), "capacite": capacite, "prime": float(c.get("prime") or 0),
+            "proches": sum(max(0.0, s["reste"] or 0.0) for s in suivis), "bourse": sum(float(a.value.iloc[-1]) for a in inv),
+            "pea_verse": sum(max(0.0, float(a.ext_flows.sum())) for a in inv if a.type == "PEA"),
+            "rendement": self.hyp_num("rendement_actions", 0.05) * 100, "volatilite": self.hyp_num("volatilite_actions", 0.15) * 100}, self.situation)
+
     def analysis(self, period: str) -> dict:
         s = self.inv_from(self.period_start(period))
         inv = [a for a in self.accounts.values() if a.kind == "operations"]
@@ -1441,6 +1470,7 @@ class Engine:
     abos_ignores: frozenset = frozenset()
     annuels: frozenset = frozenset()        # services payés une fois, déclarés annuels
     cible: dict = {}                        # classe -> part visée (0 à 1)
+    situation: dict = {}                    # réponses utiles aux scénarios d'investissement
     strategie: dict = {}                    # règles d'investissement choisies dans l'app
     plan: dict = {}                         # revenus, dépenses et prime réglés dans les jauges
     projets: list = []                      # projets créés dans l'app
@@ -1500,7 +1530,8 @@ class Engine:
         if not len(df):
             return {"vide": True}
         cash = sum(float(a.value.iloc[-1]) for a in self.accounts.values() if a.type == "Compte courant")
-        return economies.compute(self._with_nature(df), self.today, self.recurring(), self.label_name, {s["poste"] for s in self.suivis}, cash)
+        return economies.compute(self._with_nature(df), self.today, self.recurring(), self.label_name, {s["poste"] for s in self.suivis}, cash,
+                                 sum(float(a.value.iloc[-1]) for a in self.accounts.values() if a.type == "Livret A"))
 
     def insights(self) -> dict:
         """Prévision de fin de mois et points à retenir, à partir des comptes courants."""

@@ -7,7 +7,7 @@ import { GoalChart, FanChart } from '../components/charts.jsx'
 const nombre = (v) => Number(String(v).replace(/\s/g, '').replace(',', '.')) || 0
 
 export function ProjetsTabs() {
-  return <nav className="chips" aria-label="Projets">{[['/objectifs', 'Projets'], ['/strategie', 'Stratégie'], ...(DEMO ? [] : [['/jauges', 'Jauges']])].map(([to, l]) => <NavLink key={to} to={to} className={({ isActive }) => 'chip' + (isActive ? ' on' : '')}>{l}</NavLink>)}</nav>
+  return <nav className="chips" aria-label="Projets">{[['/objectifs', 'Projets'], ['/propositions', 'Scénarios'], ['/strategie', 'Stratégie'], ...(DEMO ? [] : [['/jauges', 'Jauges']])].map(([to, l]) => <NavLink key={to} to={to} className={({ isActive }) => 'chip' + (isActive ? ' on' : '')}>{l}</NavLink>)}</nav>
 }
 
 export default function Objectifs() {

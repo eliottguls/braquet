@@ -42,6 +42,7 @@ App locale perso de suivi de patrimoine, inspirée de Finary, alimentée par les
 - Jauges (`/jauges`, `app/poches.py`, `/api/poches`) : montant, date et versement liés, recalcul en direct par `/api/poches/calcul`, qui n'écrit rien ; seul « Enregistrer » modifie `projets` et `plan` dans `settings.json`. `ailleurs` = argent d'une poche hors de Braquet : compte pour le montant visé, jamais pour la part en Bourse ni les soldes.
 - Soldes saisis à la main (`app/soldes.py`, `/api/soldes`, Patrimoine > Soldes saisis) : `saisie-soldes.csv` par compte ; copie dans `data/corbeille` avant chaque correction ou suppression.
 - Économies (`/economies`, `app/economies.py`, `/api/economies`) : 12 derniers mois complets ; chaque dépense compte dans une seule piste, sans vacances, projets suivis ni achats exceptionnels. Le serveur calcule le gain de chaque choix, l'écran les additionne ; l'argent qui dort reste hors du total. `LIVRET_A` : taux daté et sourcé, à revoir le 1er février et le 1er août.
+- Scénarios (`/propositions`, `app/propositions.py`, `/api/propositions`) : trois profils appliquent les mêmes règles affichées (réserve, projets en cours, objectifs du plus proche au plus lointain, part en Bourse selon les années). Jamais de profil recommandé ni de produit nommé ; le catalogue dit pour chaque placement s'il sert et pourquoi. Taux et plafonds datés (`A_JOUR`) et sourcés, à revoir le 1er janvier, le 1er février et le 1er août. Le formulaire n'écrit que `situation` dans `settings.json`.
 - L'Excel est facultatif.
 
 ## Prochaines étapes (V2)

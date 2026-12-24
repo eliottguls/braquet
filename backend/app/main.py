@@ -11,6 +11,8 @@ import threading
 from pathlib import Path
 
 import pandas as pd
+from typing import Literal
+
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -94,6 +96,7 @@ def engine() -> Engine:
             e.cible = conf.get("cible", {})
             e.projets = conf.get("projets", [])
             e.strategie = conf.get("strategie", {})
+            e.situation = conf.get("situation", {})
             e.plan = conf.get("plan", {})
             e.abos_ignores = frozenset(conf.get("abonnements_ignores", []))
             e.annuels = frozenset(conf.get("abonnements_annuels", []))
@@ -904,6 +907,34 @@ def strategy_save(body: ReglesBody):
     with _lock:
         _cache["key"] = None
     return {"ok": True}
+
+
+class SituationBody(BaseModel):
+    rattache: bool = False
+    lep: bool = False
+    tranche: Literal[0, 11, 30, 41, 45] = 11
+    mois_securite: float = Field(3, ge=0, le=24)
+    or_: bool = Field(False, alias="or")
+    or_physique: bool = False
+    scpi: bool = False
+    paris: bool = False
+    crypto: bool = False
+
+
+@app.get("/api/propositions")
+def investment_scenarios():
+    return engine().investment_scenarios()
+
+
+@app.post("/api/propositions")
+def investment_situation(body: SituationBody):
+    """Enregistre la situation et les options choisies ; ne touche ni aux poches ni aux comptes."""
+    conf = db.read_settings()
+    conf["situation"] = body.model_dump(by_alias=True)
+    db.write_settings(conf)
+    with _lock:
+        _cache["key"] = None
+    return engine().investment_scenarios()
 
 
 # ---------------------------------------------------------------- jauges des poches

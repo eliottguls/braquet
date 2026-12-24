@@ -77,7 +77,7 @@ def _options(choix: dict, par_an: float) -> list[dict]:
     return [{"choix": p, "nom": n, "gain": round(par_an * p / 100, 2)} for p, n in choix.items()]
 
 
-def compute(df: pd.DataFrame, today: pd.Timestamp, series: list[dict], nom, projets: set[str] = frozenset(), especes: float = 0.0) -> dict:
+def compute(df: pd.DataFrame, today: pd.Timestamp, series: list[dict], nom, projets: set[str] = frozenset(), especes: float = 0.0, livret_a: float = 0.0) -> dict:
     """`df` : opérations avec leur nature. `series` : opérations régulières. `nom` : libellé -> nom lisible. `projets` : postes suivis à part."""
     fin = today.to_period("M")
     complets = sorted(m for m in df["mois"].unique() if m < str(fin)) if len(df) else []
@@ -119,13 +119,13 @@ def compute(df: pd.DataFrame, today: pd.Timestamp, series: list[dict], nom, proj
     return {"vide": False, "du": mois[0], "au": mois[-1], "mois": len(mois), "total": round(total, 2),
             "pistes": pistes, "abonnements": sorted(abonnements, key=lambda s: -s["par_an"]),
             "non_reconnu": {"nb": len(inconnu), "total": round(float(inconnu["m"].sum()), 2), "part": round(float(inconnu["m"].sum()) / total * 100) if total > 0 else 0},
-            "especes": _especes(especes, total / len(mois))}
+            "especes": _especes(especes, total / len(mois), livret_a)}
 
 
-def _especes(solde: float, depenses: float) -> dict | None:
-    """Ce que rapporterait un livret A avec l'argent des comptes courants, en gardant deux mois de dépenses."""
-    libre = min(solde - 2 * max(depenses, 0), LIVRET_A["plafond"])
-    if libre < 500:
+def _especes(solde: float, depenses: float, livret_a: float = 0.0) -> dict | None:
+    """Ce que rapporterait la place restante du livret A avec l'argent des comptes courants, en gardant deux mois de dépenses."""
+    dort = solde - 2 * max(depenses, 0)
+    if dort < 500:
         return None
-    libre = libre // 100 * 100
-    return {"solde": round(solde, 2), "garde": round(solde - libre, 2), "libre": libre, "gain": round(libre * LIVRET_A["taux"] / 100, 2), **LIVRET_A}
+    libre = max(0.0, min(dort, LIVRET_A["plafond"] - livret_a)) // 100 * 100
+    return {"solde": round(solde, 2), "garde": round(solde - libre, 2), "dort": round(dort - libre, 2), "libre": libre, "gain": round(libre * LIVRET_A["taux"] / 100, 2), **LIVRET_A}

@@ -556,3 +556,13 @@ a.money-row:active, a.list-row:active, .tap:active, .cat-row:active { transform:
 .abo-stop[aria-checked="true"] i::after { transform: translateX(18px); background: #1a1206; }
 @media (prefers-reduced-motion: reduce) { .abo-stop i, .abo-stop i::after { transition: none; } }
 .eco-grille { align-items: start; }
+
+/* Scénarios de placement */
+.revue { padding: 14px 0; border-top: 1px solid var(--line); }
+.revue p { margin: 4px 0 6px; }
+.statut { flex: none; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--surface-2); color: var(--text-2); white-space: nowrap; }
+.statut.oui { background: #11291d; color: #7fd6a0; }
+.statut.option { background: var(--accent-soft); color: var(--accent); }
+.recette { display: block; font-weight: 400; margin-top: 2px; }
+.trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.trio small { display: block; font-weight: 400; color: var(--text-2); }

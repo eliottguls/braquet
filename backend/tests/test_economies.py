@@ -54,3 +54,5 @@ def test_idle_cash_keeps_two_months_of_expenses():
     e = economies._especes(10000, 1000)
     assert (e["libre"], e["garde"], e["gain"]) == (8000, 2000, 136)
     assert economies._especes(2100, 1000) is None and economies._especes(90000, 1000)["libre"] == 22900
+    e = economies._especes(20000, 1000, 22300)                      # livret presque plein : seulement la place qui reste
+    assert (e["libre"], e["dort"]) == (600, 17400)
