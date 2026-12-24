@@ -752,7 +752,7 @@ def budget_new_line(body: NouveauPosteBody):
         raise HTTPException(400, "Donne un nom à la catégorie et au poste.")
     p = next((p for p in cfg["postes"] if (p["categorie"], p["poste"]) == (cat, poste)), None)
     if p is None:
-        p = {"categorie": cat, "poste": poste, "prevu": 0.0, "sens": "depense", "reference": {}}
+        p = {"categorie": cat, "poste": poste, "prevu": 0.0, "sens": "invest" if cat == budget_prevu.INVEST else "depense", "reference": {}}
         # à la suite de sa catégorie, sinon après la dernière dépense
         rang = [i for i, x in enumerate(cfg["postes"]) if x["categorie"] == cat] or [i for i, x in enumerate(cfg["postes"]) if x["sens"] != "revenu"]
         cfg["postes"].insert(rang[-1] + 1 if rang else 0, p)

@@ -1440,6 +1440,7 @@ class Engine:
     # ------------------------------------------------------------------ budget
     INTERNAL = {"virement interne"}
     SAVINGS = {"épargne", "epargne"}
+    INVEST = {budget_prevu.INVEST.lower()}
 
     def _budget_frame(self) -> pd.DataFrame:
         mv = self.t.get("mouvements", pd.DataFrame())
@@ -1489,14 +1490,14 @@ class Engine:
     def _with_nature(self, df: pd.DataFrame) -> pd.DataFrame:
         low = df["categorie"].str.lower()
         return df.assign(nature=np.where(low.isin(self.INTERNAL), "interne", np.where(low.isin(self.SAVINGS), "epargne",
-                                np.where(df["montant"] >= 0, "revenu", "depense"))))
+                                np.where(low.isin(self.INVEST), "invest", np.where(df["montant"] >= 0, "revenu", "depense")))))
 
     def recurring(self) -> list[dict]:
         df = self._budget_frame()
         if not len(df):
             return []
         df = self._with_nature(df)
-        df = df[~((df["nature"] == "interne") & (df["montant"] > 0))]   # virement à soi-même : montré une fois, au départ
+        df = df[(df["nature"] != "invest") & ~((df["nature"] == "interne") & (df["montant"] > 0))]   # virement à soi-même : montré une fois, au départ
         out = recurrents.detect(df, self.today, self.abos_ignores)
         if self.annuels:
             once = recurrents.seen_once(df, self.today, {r["cle"] for r in out}, self.abos_ignores)
@@ -1632,6 +1633,15 @@ class Engine:
                                       for r in g.to_dict("records")]})
         return out
 
+    def _investi(self, df: pd.DataFrame) -> list[dict]:
+        """Achat-revente : acheté, vendu et différence depuis le début, tous mois confondus."""
+        out = []
+        for poste, g in df[df["nature"] == "invest"].sort_values("date", ascending=False).groupby("sous_categorie"):
+            out.append({"poste": poste, "achete": _r(float(-g.loc[g["montant"] < 0, "montant"].sum())), "vendu": _r(float(g.loc[g["montant"] > 0, "montant"].sum())),
+                        "difference": _r(float(g["montant"].sum())), "depuis": g["date"].min().date().isoformat(),
+                        "operations": [{"date": r["date"].date().isoformat(), "nom": self.label_name(r["libelle"]), "montant": _r(r["montant"])} for r in g.to_dict("records")]})
+        return out
+
     def budget(self, mois: str | None = None) -> dict:
         df = self._budget_frame()
         if not len(df):
@@ -1639,10 +1649,7 @@ class Engine:
         months = sorted(df["mois"].unique())
         with_income = sorted(df.loc[df["montant"] > 0, "mois"].unique())
         mois = mois if mois in months else (with_income[-1] if with_income else months[-1])
-        cat_low = df["categorie"].str.lower()
-        df["nature"] = np.where(cat_low.isin(self.INTERNAL), "interne",
-                                np.where(cat_low.isin(self.SAVINGS), "epargne",
-                                         np.where(df["montant"] >= 0, "revenu", "depense")))
+        df = self._with_nature(df)
 
         def totals(g):
             rev = float(g.loc[g["nature"] == "revenu", "montant"].sum())
@@ -1702,7 +1709,7 @@ class Engine:
                 "a_classer": groups[:30], "a_classer_total": len(groups),
                 "revenus": _r(rev), "depenses": _r(dep), "epargne": _r(epa), "restant": _r(rev - dep - epa),
                 "taux_epargne": _r(epa / rev * 100, 1) if rev > 0 else None,
-                "suivis": self._suivis(df),
+                "suivis": self._suivis(df), "investi": self._investi(df),
                 "categories": cats, "revenus_detail": incomes,
                 "flux": {"nodes": nodes, "links": links} if links else None,
                 "tendance": trend,

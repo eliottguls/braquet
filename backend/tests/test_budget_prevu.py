@@ -91,3 +91,9 @@ def test_file_keeps_exceptions_and_project():
     c = bp.validate({**CFG, "postes": CFG["postes"] + [{"categorie": "4L", "poste": "4L", "suivi": {"budget": 900}}],
                      "exceptions": [{**MV, "categorie": "4L", "poste": "4L"}]})
     assert c["postes"][-1]["suivi"] == {"budget": 900, "hors_comptes": 0} and len(c["exceptions"]) == 1
+
+
+def test_resale_line_stays_out_of_the_totals():
+    c = bp.validate({**CFG, "postes": CFG["postes"] + [{"categorie": bp.INVEST, "poste": "Achat-revente", "sens": "invest"}]})
+    r = bp.compute(frame([("2026-11-02", -400, bp.INVEST, "Achat-revente"), ("2026-11-20", 475, bp.INVEST, "Achat-revente")]), c, "2026-11", dt.date(2026, 11, 30))
+    assert course(r, "invest")["mois"] == 75 and r["depenses"]["mois"] == 0 and r["revenus"]["mois"] == 0

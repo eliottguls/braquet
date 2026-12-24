@@ -86,6 +86,7 @@ export default function Budget() {
         </section>
 
         <aside className="home-side">
+          {b.investi?.map((s) => <Investi key={s.poste} s={s} />)}
           {b.suivis?.map((s) => <Suivi key={s.categorie + s.poste} s={s} fait={fait} />)}
           {encours && <section className="card"><h2>Fin de mois estimée</h2><Montant as="div" id="fin-mois" className="mid num" value={c.solde_fin_mois} />
             <div style={{ marginTop: 8 }}>{[['Sur tes comptes courants', c.solde], ['Revenus attendus', c.entrees_prevues], ['Paiements réguliers', -c.sorties_prevues], [`Dépenses courantes, ${c.jours_restants} j`, -c.depenses_courantes]].filter(([, v]) => Math.abs(v) > 0.5).map(([l, v]) => <div key={l} className="spread small" style={{ padding: '5px 0' }}><span className="muted">{l}</span><span className="num">{fmtEur(v)}</span></div>)}</div>
@@ -115,6 +116,21 @@ function AClasser({ b, fait }) {
         <div key={g.libelle} className="todo"><span className="spread"><b className="grow">{g.nom}</b><span className="num">{fmtEur(g.montant)}</span></span>
           <small>{g.nb} fois en 12 mois</small><Classer t={g} fait={fait} /></div>))}
       {n < b.a_classer.length && <button className="link plain" onClick={() => setN(n + 6)}>En voir plus</button>}
+    </section>
+  )
+}
+
+// Achat-revente : ce qui est acheté pour être revendu, hors dépenses et revenus
+function Investi({ s }) {
+  const [tout, setTout] = useState(false)
+  const vus = tout ? s.operations : s.operations.slice(0, 4)
+  return (
+    <section className="card">
+      <h2>{s.poste}</h2>
+      <Montant as="div" id={`investi-${s.poste}`} className="mid num" value={s.difference} />
+      <small>{fmtEur(s.vendu)} vendus, {fmtEur(s.achete)} achetés depuis le {fmtDate(s.depuis)}. Ce qui n'est pas encore revendu compte en moins.</small>
+      <div style={{ marginTop: 10 }}>{vus.map((p, i) => <div key={i} className="spread small" style={{ padding: '5px 0' }}><span><span className="muted">{fmtDate(p.date, { day: 'numeric', month: 'short' })}</span> {p.nom}</span><span className={'num' + (p.montant > 0 ? ' up' : '')}>{p.montant > 0 ? '+' : ''}{fmtEur(p.montant, 2)}</span></div>)}
+        {vus.length < s.operations.length && <button className="link plain" onClick={() => setTout(true)}>Voir les {s.operations.length} opérations</button>}</div>
     </section>
   )
 }

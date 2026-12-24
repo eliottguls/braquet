@@ -199,3 +199,14 @@ def test_project_followed_since_the_first_payment():
     s = b["suivis"][0]
     assert (s["paye"], s["reste"], s["depuis"], len(s["paiements"])) == (775, 225, "2026-10-26", 2)
     assert {c["nom"]: c["valeur"] for c in b["categories"]} == {"4L": 100, "À catégoriser": 10}
+
+
+def test_resale_is_neither_spending_nor_income():
+    e = _engine([{"date": "2026-10-05", "id_compte": "A", "libelle": "CARTE 04/10 LEBONCOIN", "montant": -400.0},
+                 {"date": "2026-11-10", "id_compte": "A", "libelle": "VIR leboncoin payout", "montant": 475.0},
+                 {"date": "2026-11-12", "id_compte": "A", "libelle": "CARTE 11/11 BOULANGERIE", "montant": -5.0}])
+    e.t["regles"] = pd.DataFrame([{"mot_cle": "leboncoin", "categorie": "Investissement", "sous_categorie": "Achat-revente"}])
+    b = e.budget("2026-11")
+    assert (b["revenus"], b["depenses"], b["precedent"]["depenses"]) == (0, 5, 0)
+    i = b["investi"][0]
+    assert (i["poste"], i["achete"], i["vendu"], i["difference"], len(i["operations"])) == ("Achat-revente", 400, 475, 75, 2)

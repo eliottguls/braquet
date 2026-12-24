@@ -1,7 +1,7 @@
 """Budget prévu et réel, par lieu de vie (ex. Nantes aujourd'hui, Lyon après le déménagement).
 
 Tout est dans data/budget.json (jamais versionné) :
-- postes : catégorie, poste, montant mensuel prévu, sens (depense | revenu), référence par lieu (moyenne déjà connue) ;
+- postes : catégorie, poste, montant mensuel prévu, sens (depense | revenu | invest), référence par lieu (moyenne déjà connue) ;
 - lieux : dans l'ordre ; le premier court depuis le début, les suivants à partir de leur date (vide = pas encore) ;
 - regles : mot-clé du libellé -> poste. Elles passent avant celles du classeur ;
 - exceptions : un seul paiement -> poste. Elles passent avant toutes les règles ;
@@ -19,6 +19,7 @@ import pandas as pd
 
 MONTH = 365.25 / 12
 INTERNE = "Virement interne"
+INVEST = "Investissement"          # achats et ventes suivis ensemble (achat-revente) : ni dépense ni revenu
 
 
 def load(path: Path) -> dict | None:
@@ -80,7 +81,7 @@ def validate(raw: dict) -> dict:
         raise ValueError("Ce fichier n'est pas un budget Braquet (postes ou lieux manquants).")
     try:
         postes = [{"categorie": str(p["categorie"]), "poste": str(p["poste"]), "prevu": float(p.get("prevu") or 0),
-                   "sens": "revenu" if p.get("sens") == "revenu" else "depense",
+                   "sens": p["sens"] if p.get("sens") in ("revenu", "invest") else "depense",
                    "reference": {str(k): float(v) for k, v in (p.get("reference") or {}).items()},
                    **({"suivi": _suivi(p["suivi"])} if p.get("suivi") else {})} for p in raw["postes"]]
         lieux = [{"nom": str(x["nom"]), "debut": dt.date.fromisoformat(x["debut"]).isoformat() if x.get("debut") else None}
@@ -159,7 +160,7 @@ def compute(df: pd.DataFrame, cfg: dict, mois: str | None, today: dt.date | None
 
     lignes = []
     for p in cfg["postes"]:
-        sign = 1 if p["sens"] == "revenu" else -1
+        sign = -1 if p["sens"] == "depense" else 1        # investissement : ventes moins achats
         sel = (df["categorie"] == p["categorie"]) & (df["sous_categorie"] == p["poste"]) if len(df) else None
         m, reel = values(sel, sign, p["reference"])
         lignes.append({**{k: p[k] for k in ("categorie", "poste", "prevu", "sens")}, "mois": m, "reel": reel})
