@@ -1,6 +1,6 @@
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useApi, useApp, fmtEur, fmtNum, fmtPct, fmtDate, periodLong } from '../lib.js'
-import { PeriodChips, Delta, ErrorBox } from '../components/ui.jsx'
+import { Montant, PeriodChips, Delta, ErrorBox } from '../components/ui.jsx'
 import { BarList, PriceChart } from '../components/charts.jsx'
 
 const TYPE = { achat: 'Achat', vente: 'Vente', dividende: 'Dividende' }
@@ -27,7 +27,7 @@ export default function Titre() {
         <div className={'stack' + (loading ? ' loading' : '')}>
           <section className="hero-block">
             <div className="hero-label">{[t.ticker, t.isin, t.classe].filter(Boolean).join(', ')}</div>
-            <div className="hero num">{fmtEur(t.prix_actuel, 2)}</div>
+            <Montant as="div" id={`titre-${t.isin}`} className="hero num" value={t.prix_actuel} dec={2} />
             <div className="row"><Delta pct={t.perf_periode} /><span className="muted small">{period === 'TOUT' && t.serie?.length ? `depuis le ${fmtDate(t.serie[0].d)}` : periodLong(period)}</span></div>
             <div style={{ marginTop: 16 }}><PriceChart data={t.serie} ops={t.operations} /></div>
           </section>

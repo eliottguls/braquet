@@ -6,7 +6,7 @@ import { BudgetTabs } from './Budget.jsx'
 
 const JOURS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.']
 const TYPES = { abonnement: 'Abonnements', virement: 'Virements vers tes comptes', revenu: 'Revenus réguliers' }
-const COUL = { abonnement: 'var(--accent)', virement: '#5b9dd9', revenu: 'var(--up)' }
+const COUL = { abonnement: 'var(--accent)', virement: '#7f9bfa', revenu: 'var(--up)' }
 const shift = (m, n) => { const [y, k] = m.split('-').map(Number); const t = y * 12 + k - 1 + n; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}` }
 
 export default function Abonnements() {

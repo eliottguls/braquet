@@ -168,7 +168,7 @@ function Telephone() {
   const url = !DEMO && t?.adresse
   useEffect(() => {
     if (!url) return
-    QRCode.toString(url, { type: 'svg', margin: 1, color: { dark: '#10171b', light: '#eceeea' } }).then(setQr).catch(() => setQr(''))
+    QRCode.toString(url, { type: 'svg', margin: 1, color: { dark: '#000000', light: '#f4f4f5' } }).then(setQr).catch(() => setQr(''))
   }, [url])
   const onPhone = typeof location !== 'undefined' && location.hostname.endsWith('.ts.net')
   let body

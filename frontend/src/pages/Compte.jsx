@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useApi, useApp, fmtEur, fmtSigned, fmtNum, fmtPct, fmtDate, periodLong } from '../lib.js'
-import { PeriodChips, Delta, ErrorBox } from '../components/ui.jsx'
+import { Montant, PeriodChips, Delta, ErrorBox } from '../components/ui.jsx'
 import { EvolutionChart, Donut } from '../components/charts.jsx'
 
 const TYPES = { 'dépôt': 'Versement', retrait: 'Retrait', achat: 'Achat', vente: 'Vente', dividende: 'Dividende', 'intérêts': 'Intérêts', frais: 'Frais', abondement: 'Abondement' }
@@ -29,13 +29,13 @@ export default function Compte() {
           {tab === 'apercu' && (
             <section className="card">
               <div className="hero-label">{a.passif ? 'Capital restant dû' : 'Valeur du compte'}</div>
-              <div className="hero num">{fmtEur(a.passif ? -a.valeur : a.valeur, 2)}</div>
+              <Montant as="div" id={`compte-${a.id}`} className="hero num" value={a.passif ? -a.valeur : a.valeur} dec={2} />
               <div className="row">
                 {a.plus_value != null
                   ? <><Delta value={a.plus_value} pct={a.plus_value_pct} dec={2} /><span className="muted small">{period === 'TOUT' && a.serie?.length ? `depuis le ${fmtDate(a.serie[0].d)}` : periodLong(period)}, hors versements</span></>
                   : <><Delta value={a.variation} dec={2} /><span className="muted small">{period === 'TOUT' && a.serie?.length ? `depuis le ${fmtDate(a.serie[0].d)}` : periodLong(period)}</span></>}
               </div>
-              <div style={{ marginTop: 16 }}><EvolutionChart data={a.serie} color={a.passif ? '#dc3c3d' : undefined} /></div>
+              <div style={{ marginTop: 16 }}><EvolutionChart data={a.serie} color={a.passif ? '#ea6f7c' : undefined} /></div>
               {a.source === 'soldes' && <p className="muted small">{a.historique === 'operations' ? "Solde d'aujourd'hui donné par ta banque ; les jours passés sont recalculés à partir de tes opérations." : a.historique === 'constant' ? "Pas d'historique : le solde d'aujourd'hui est repris pour le passé." : 'Entre deux soldes connus, la valeur reste au dernier.'}</p>}
             </section>
           )}

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, useApi, useApp, fmtEur, fmtSigned, fmtPct, fmtDate, periodLong, colorOf, tone, DEMO } from '../lib.js'
 import { Range } from './Objectifs.jsx'
 import { Link } from 'react-router-dom'
-import { PeriodChips, Empty, ErrorBox, Repli, Skeleton } from '../components/ui.jsx'
+import { Montant, PeriodChips, Empty, ErrorBox, Repli, Skeleton } from '../components/ui.jsx'
 import { CompareChart, MonthBars, FeesChart, BarList } from '../components/charts.jsx'
 
 const post = (path, body) => api(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -26,7 +26,7 @@ export default function Analyse() {
       <div className={'home' + (loading ? ' loading' : '')}>
         <section className="home-main" aria-label="Valeur de tes placements">
           <div className="muted">Tes placements valent</div>
-          <div className="big num">{fmtEur(h.valeur)}</div>
+          <Montant as="div" id="placements" className="big num" value={h.valeur} />
           {g != null && <div className="change"><strong className={'num ' + tone(g)}>{fmtSigned(g)}</strong> {g >= 0 ? 'gagnés' : 'perdus'} {depuis}, hors versements</div>}
           <dl className="origin">
             <div><dt>Versé en tout</dt><dd className="num">{fmtEur(h.verse)}</dd></div>
@@ -61,7 +61,7 @@ export default function Analyse() {
         <Repli titre="Dividendes" texte="Reçus et à venir"><Dividends /></Repli>
         <Repli titre="Impôts si tu vendais" texte="Estimation si tout était vendu aujourd'hui"><Taxes /></Repli>
         <Repli titre="Répartition visée" texte="Où placer ton prochain versement"><Rebalance /></Repli>
-        <Repli titre="Versements par mois" texte="Argent ajouté à tes placements, retraits déduits"><MonthBars data={data.versements} color="#00a888" /></Repli>
+        <Repli titre="Versements par mois" texte="Argent ajouté à tes placements, retraits déduits"><MonthBars data={data.versements} color="#5cc9b5" /></Repli>
         <Repli titre="Chiffres détaillés" texte={`Mesures utilisées par les professionnels, ${depuis}`}>
           <dl className="facts">
             <div><dt>Évolution des placements seuls<small>Sans tenir compte du moment de tes versements (TWR)</small></dt><dd className="num">{fmtPct(p.twr)}</dd></div>
@@ -118,7 +118,7 @@ function Contenu({ d }) {
 }
 
 const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.']
-const teinte = (v) => (v == null ? undefined : `rgba(${v >= 0 ? '91, 194, 122' : '240, 124, 116'}, ${Math.min(0.55, 0.08 + Math.abs(v) / 14)})`)
+const teinte = (v) => (v == null ? undefined : `rgba(${v >= 0 ? '79, 195, 138' : '242, 125, 125'}, ${Math.min(0.55, 0.08 + Math.abs(v) / 14)})`)
 
 function Mensuel() {
   const { data } = useApi('/api/performance-mensuelle')
@@ -136,7 +136,7 @@ function Mensuel() {
   )
 }
 
-const LEVELS = { 'élevé': ['#f07c74', '!'], moyen: ['#fbb315', '~'], faible: ['#0aac23', '✓'] }
+const LEVELS = { 'élevé': ['#f27d7d', '!'], moyen: ['#fbb315', '~'], faible: ['#7ccf86', '✓'] }
 
 function Fees() {
   const { data: f } = useApi('/api/fees')
@@ -155,7 +155,7 @@ function Fees() {
         <table className="data">
           <thead><tr><th>Support</th><th className="hide-sm">Compte</th><th className="r hide-sm">Valeur</th><th className="r">Frais</th><th className="r">Par an</th><th className="r hide-sm">Sur {f.annees} ans</th><th>Niveau</th></tr></thead>
           <tbody>{f.lignes.map((l, i) => {
-            const [c, ic] = LEVELS[l.niveau] || ['#9aa6a8', '•']
+            const [c, ic] = LEVELS[l.niveau] || ['#a2a3ab', '•']
             return (
               <tr key={i}>
                 <td><div style={{ fontWeight: 600 }}>{l.support}</div><div className="muted small">{l.economie_possible ? `${fmtEur(l.economie_possible)} économisables sur ${f.annees} ans` : l.isin || 'Frais du contrat'}</div></td>

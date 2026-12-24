@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import PrevuReel, { Classer } from '../components/PrevuReel.jsx'
 import { DEMO, useApi, useApp, fmtEur, fmtSigned, fmtDate, colorOf } from '../lib.js'
-import { Empty, ErrorBox, Repli, Skeleton } from '../components/ui.jsx'
+import { Montant, Empty, ErrorBox, Repli, Skeleton } from '../components/ui.jsx'
 import { BudgetSankey, TrendBars } from '../components/charts.jsx'
 
 export function BudgetTabs() {
@@ -51,7 +51,7 @@ export default function Budget() {
       <div className={'home' + (loading ? ' loading' : '')}>
         <section className="home-main" aria-label="Dépenses du mois">
           <div className="muted">Dépensé en {nomMois(b.mois)}</div>
-          <div className="big num">{fmtEur(b.depenses)}</div>
+          <Montant as="div" id="depenses" className="big num" value={b.depenses} />
           {p && <div className="change">{Math.abs(ecart) < 1 ? 'Autant' : <><strong className={'num ' + (ecart > 0 ? 'down' : 'up')}>{fmtEur(Math.abs(ecart))} de {ecart > 0 ? 'plus' : 'moins'}</strong></>} qu'en {nomMois(p.mois, false)}{p.meme_date ? ' à la même date' : ''}</div>}
           <dl className="origin">
             <div><dt>Reçu</dt><dd className="num">{fmtEur(b.revenus)}</dd></div>
@@ -79,7 +79,7 @@ export default function Budget() {
         </section>
 
         <aside className="home-side">
-          {encours && <section className="card"><h2>Fin de mois estimée</h2><div className="mid num">{fmtEur(c.solde_fin_mois)}</div>
+          {encours && <section className="card"><h2>Fin de mois estimée</h2><Montant as="div" id="fin-mois" className="mid num" value={c.solde_fin_mois} />
             <div style={{ marginTop: 8 }}>{[['Sur tes comptes courants', c.solde], ['Revenus attendus', c.entrees_prevues], ['Paiements réguliers', -c.sorties_prevues], [`Dépenses courantes, ${c.jours_restants} j`, -c.depenses_courantes]].filter(([, v]) => Math.abs(v) > 0.5).map(([l, v]) => <div key={l} className="spread small" style={{ padding: '5px 0' }}><span className="muted">{l}</span><span className="num">{fmtEur(v)}</span></div>)}</div>
             <small>Estimation d'après tes 6 derniers mois.</small></section>}
           {!DEMO && b.a_classer.length > 0 && <AClasser b={b} />}

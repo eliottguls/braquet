@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
 import { api, useApi, useApp, fmtEur, fmtPct, fmtDate, untilLabel, colorOf, DEMO, SLIDERS } from '../lib.js'
-import { Empty, ErrorBox, Repli, Skeleton, Status, Ticks } from '../components/ui.jsx'
+import { Montant, Choix, Empty, ErrorBox, Repli, Skeleton, Status, Ticks } from '../components/ui.jsx'
 import { GoalChart, FanChart } from '../components/charts.jsx'
 
 const nombre = (v) => Number(String(v).replace(/\s/g, '').replace(',', '.')) || 0
@@ -146,7 +146,7 @@ function Avenir() {
       <div className="home">
         <section className="home-main" aria-label="Ton patrimoine plus tard">
           <div className="muted">Dans {ans} ans, tu pourrais avoir environ</div>
-          <div className="big num">{fmtEur(Math.round(fin.p50 / 100) * 100)}</div>
+          <Montant as="div" id="projection" className="big num" value={Math.round(fin.p50 / 100) * 100} />
           <div className="change">entre {fmtEur(Math.round(fin.p10 / 100) * 100)} et {fmtEur(Math.round(fin.p90 / 100) * 100)} dans 8 cas sur 10</div>
           <dl className="origin">
             <div><dt>Tu as déjà</dt><dd className="num">{fmtEur(s.depart)}</dd></div>
@@ -154,7 +154,7 @@ function Avenir() {
             <div><dt>{fin.p50 >= fin.verse ? 'Gain estimé' : "Perdu avec l'inflation"}</dt><dd className="num">{fmtEur(Math.abs(fin.p50 - fin.verse))}</dd></div>
           </dl>
           <FanChart data={s.serie.slice(0, ans + 1)} />
-          <div className="chips" role="group" aria-label="Horizon" style={{ marginTop: 12 }}>{[5, 10, 20, 30].map((n) => <button key={n} className={'chip' + (ans === n ? ' on' : '')} aria-pressed={ans === n} onClick={() => setAns(n)}>{n} ans</button>)}</div>
+          <Choix label="Horizon" style={{ marginTop: 12 }} options={[5, 10, 20, 30].map((n) => [n, `${n} ans`])} value={ans} onChange={setAns} />
         </section>
         <aside className="home-side">
           <section className="card">

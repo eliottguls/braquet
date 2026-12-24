@@ -2,6 +2,7 @@ import { StrictMode, Suspense, lazy, useState, useEffect, useCallback, useRef } 
 import { createRoot } from 'react-dom/client'
 import { HashRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import '@fontsource-variable/archivo/standard.css'
+import '@fontsource-variable/inter/wght.css'
 import './styles.css'
 import { AppCtx, api, fmtDate, DEMO, setDiscret } from './lib.js'
 import { Skeleton } from './components/ui.jsx'
@@ -93,6 +94,7 @@ function App() {
             {DEMO && <span className="pill flat" style={{ marginLeft: 'auto' }}>Démo fictive</span>}
             <span className="row" style={{ marginLeft: DEMO ? 0 : 'auto', gap: 4, flexWrap: 'nowrap' }}>{eyeBtn}<Link to="/reglages" className="icon-btn" aria-label="Banques et réglages">{I.gear}</Link></span>
           </div>
+          <div className="page" key={pathname}>
           <Suspense fallback={<Skeleton />}>
           <Routes>
             <Route path="/" element={<Synthese />} />
@@ -111,6 +113,7 @@ function App() {
             <Route path="/banque" element={<Banque />} />
           </Routes>
           </Suspense>
+          </div>
         </main>
       </div>
     </AppCtx.Provider>

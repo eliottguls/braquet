@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, useApi, useApp, fmtEur, fmtPct, fmtDate, colorOf, DEMO } from '../lib.js'
-import { Empty, ErrorBox, Repli, Skeleton } from '../components/ui.jsx'
+import { Montant, Empty, ErrorBox, Repli, Skeleton } from '../components/ui.jsx'
 import { Formulaire, ProjetsTabs } from './Objectifs.jsx'
 
 const nombre = (v) => Number(String(v).replace(/\s/g, '').replace(',', '.')) || 0
@@ -29,7 +29,7 @@ export default function Strategie() {
         <div className="home">
           <section className="home-main" aria-label="Ton virement du mois">
             <div className="muted">Chaque mois, selon tes règles</div>
-            <div className="big num">{fmtEur(m.total)}</div>
+            <Montant as="div" id="virement" className="big num" value={m.total} />
             <div className="change">{m.total <= 0 ? 'Ajoute un montant par mois à tes poches pour savoir où le mettre.' : choisi ? 'à répartir comme ci-dessous, sans rien vendre' : 'Choisis la part en Bourse de tes poches pour savoir où les mettre.'}</div>
             {m.total > 0 && choisi && <>
               <div className="split" role="img" aria-label={`${fmtEur(m.bourse)} en Bourse, ${fmtEur(m.sur)} en sûr`}>

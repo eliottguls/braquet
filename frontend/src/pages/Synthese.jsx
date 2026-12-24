@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useApi, useApp, fmtEur, fmtSigned, fmtPct, fmtDate, periodLong, colorOf, tone } from '../lib.js'
-import { PeriodChips, Empty, ErrorBox, Ticks, Skeleton } from '../components/ui.jsx'
+import { PeriodChips, Menu, Montant, CatIcon, Empty, ErrorBox, Ticks, Skeleton } from '../components/ui.jsx'
 import { EvolutionChart, Sparkline } from '../components/charts.jsx'
 
 const VIEWS = { net: 'Patrimoine net', brut: 'Patrimoine brut', financier: 'Patrimoine financier' }
@@ -28,10 +28,8 @@ export default function Synthese() {
   return (
     <div className={'home' + (loading ? ' loading' : '')}>
       <section className="home-main" aria-label={VIEWS[view]}>
-        <select className="view-select" value={view} onChange={(e) => setView(e.target.value)} aria-label="Vue du patrimoine">
-          {Object.entries(VIEWS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-        </select>
-        <h1 className="big num">{fmtEur(d.total)}</h1>
+        <Menu options={VIEWS} value={view} onChange={setView} label="Vue du patrimoine" />
+        <Montant as="h1" id="patrimoine" className="big num" value={d.total} />
         <div className="change"><strong className={'num ' + tone(v)}>{fmtSigned(v)}</strong> {depuis}</div>
         <dl className="origin">{parts.map(([l, x, note]) => <div key={l}><dt>{l}</dt><dd className="num">{fmtSigned(x)}{note && <small>{note}</small>}</dd></div>)}</dl>
         <div className="bleed"><EvolutionChart data={d.serie} height={280} inside label={VIEWS[view]} /></div>
@@ -48,7 +46,7 @@ export default function Synthese() {
         </div>
         {cats.map((x) => (
           <Link key={x.categorie} to="/patrimoine" className="money-row">
-            <i style={{ background: colorOf('categorie', x.categorie) }} />
+            <CatIcon categorie={x.categorie} color={colorOf('categorie', x.categorie)} />
             <span className="grow"><b>{NOMS[x.categorie] || x.categorie}</b><small>{x.comptes} compte{x.comptes > 1 ? 's' : ''}{!x.passif && x.valeur > 0 ? `, ${Math.round(x.valeur / total * 100)} % de tes avoirs` : ''}</small></span>
             <span className="spark"><Sparkline data={x.serie} plain /></span>
             <span className="amount num"><b>{fmtEur(x.valeur)}</b><small>{fmtSigned(x.variation)}</small></span>
@@ -59,7 +57,7 @@ export default function Synthese() {
         <Retenir c={c} d={d} period={period} depuis={depuis} />
         {c && !c.vide && <Link to="/budget" className="card tap">
           <h2>Fin de mois estimée</h2>
-          <div className="mid num">{fmtEur(c.solde_fin_mois)}</div>
+          <Montant as="div" id="fin-mois" className="mid num" value={c.solde_fin_mois} />
           <small>sur tes comptes courants, d'après tes habitudes</small>
         </Link>}
         {c?.a_venir?.length > 0 && <section className="card">
