@@ -124,3 +124,23 @@ def test_bonus_only_changes_the_pockets_concerned():
     p = plan({"id": "a", "versement": 77}, {"id": "b"}, {"id": "c"}, prime=600, prime_poche="b")
     r = run(p, champ="prime_poche", ancien="c")
     assert [x["versement"] for x in r["poches"]] == [77, 50, 100]
+
+
+def test_repeating_pocket_starts_again_after_each_purchase():
+    # 1 200 € dans 6 mois avec 600 € déjà là, puis tous les 12 mois : 100 € par mois avant et après
+    r = run(plan({"id": "v", "debut": 600, "mois": 6, "versement": 100, "tous_les": 12}, {"id": "m", "cible": 12000, "mois": 24, "versement": 400}))
+    v, m = r["poches"]
+    assert (v["bilan"]["atteint"], v["bilan"]["tenu"], v["suite"]) == (6, True, 100)
+    assert [f["total"] for f in r["phases"]] == [500, 500]          # la poche demande encore après son premier achat
+    # 500 € possibles : l'autre poche n'en récupère jamais plus de 400
+    assert m["bilan"]["atteint"] == 30
+    sans = run(plan({"id": "v", "debut": 600, "mois": 6, "versement": 100}, {"id": "m", "cible": 12000, "mois": 24, "versement": 400}))
+    assert sans["poches"][1]["bilan"]["atteint"] < 30
+
+
+def test_past_date_of_a_repeating_pocket_moves_on():
+    e = build([])
+    n = lambda **k: e.prochaine(pocket(**k))  # noqa: E731
+    jour = (e.today - dt.timedelta(days=40)).date()
+    assert n(date=jour.isoformat()) == jour.isoformat() and n() is None
+    assert n(date=jour.isoformat(), tous_les=12)[:4] == str(jour.year + 1)

@@ -11,6 +11,8 @@ import threading
 from pathlib import Path
 
 import pandas as pd
+from typing import Literal
+
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -19,7 +21,7 @@ from pydantic import BaseModel, Field
 
 from . import db, prices
 from .engine import Engine, PERIODS
-from . import acces, banque, budget_prevu, poches, releves
+from . import acces, banque, budget_prevu, poches, releves, soldes
 from . import positions as portefeuille
 from .importer import read_workbook
 
@@ -79,21 +81,25 @@ def engine() -> Engine:
     with _lock:
         if _cache["key"] != key or _cache["engine"] is None:
             tables = db.load_tables()
-            extra = budget_prevu.rule_rows(budget_prevu.load(f))
+            cfg = budget_prevu.load(f)
+            extra = budget_prevu.rule_rows(cfg)
             if extra:      # les règles choisies dans l'app passent avant celles du classeur
                 tables["regles"] = pd.DataFrame(extra + tables["regles"].to_dict("records"))
             e = Engine(tables, db.load_prices())
             conf = db.read_settings()
-            names = [set(re.findall(r"[a-zà-ÿ]{3,}", (c.get("nom") or "").lower())) for x in (conf.get("banque") or {}).get("sessions", [])
-                     for c in x.get("comptes", [])]
-            # seulement si toutes les banques donnent le même titulaire (compte joint ou nom générique : on ne devine pas)
-            e.owner = frozenset(names[0]) if names and len(names[0]) >= 2 and all(n == names[0] for n in names) else frozenset()
+            sessions = (conf.get("banque") or {}).get("sessions", [])
+            e.owner = banque.owner(sessions)
+            e.banques_vides = [x["banque"] for x in sessions if x.get("statut") == "active" and not x.get("comptes")]
+            e.exceptions = budget_prevu.exceptions(cfg)
+            e.suivis = [{"categorie": p["categorie"], "poste": p["poste"], **p["suivi"]} for p in (cfg or {}).get("postes", []) if p.get("suivi")]
             e.noms = conf.get("noms", {})
             e.cible = conf.get("cible", {})
-            e.projets = conf.get("projets", [])
+            e.projets = [{**x, "date": e.prochaine(x)} for x in conf.get("projets", [])]
             e.strategie = conf.get("strategie", {})
+            e.situation = conf.get("situation", {})
             e.plan = conf.get("plan", {})
             e.abos_ignores = frozenset(conf.get("abonnements_ignores", []))
+            e.annuels = frozenset(conf.get("abonnements_annuels", []))
             _cache["engine"] = e
             _cache["key"] = key
         return _cache["engine"]
@@ -350,6 +356,7 @@ def bank_map(body: BankMap):
 def _bank_sync() -> dict:
     cfg = _bank_cfg()
     client = _bank_client(cfg)
+    banque.refresh_empty(client, cfg)
     res = {"crees": banque.ensure_accounts(cfg, app_dir(), set(engine().accounts))}
     _bank_save(cfg)
     res |= _bank_call(lambda: banque.sync(client, cfg, app_dir()))
@@ -357,6 +364,16 @@ def _bank_sync() -> dict:
     _bank_save(cfg)
     res["import"] = _reimport(True)
     return res
+
+
+@app.get("/api/banque/diagnostic")
+def bank_diagnostic():
+    """Ce qu'Enable Banking dit de l'appli et des liaisons sans compte (lecture seule, rien n'est enregistré)."""
+    cfg = _bank_cfg()
+    client = _bank_client(cfg)
+    vides = [s for s in cfg.get("sessions", []) if not s.get("comptes")]
+    return {"application": _bank_call(lambda: client.request("GET", "/application")),
+            "liaisons": [{"banque": s["banque"], "reponse": _bank_call(lambda: client.request("GET", f"/sessions/{s['session_id']}"))} for s in vides]}
 
 
 @app.post("/api/banque/synchro")
@@ -418,6 +435,60 @@ def solde_add(body: SoldeBody):
     banque.merge_csv(app_dir() / cid / "saisie-soldes.csv",
                      [{"date": dt.date.today().isoformat(), "solde": f"{body.solde:.2f}"}], "date", ["date", "solde"])
     return {"id_compte": cid, "import": _reimport()}
+
+
+@app.get("/api/soldes")
+def soldes_list():
+    return {"comptes": soldes.lister(app_dir())}
+
+
+class SaisieBody(BaseModel):
+    date: dt.date
+    solde: float = Field(ge=-1e9, le=1e9, allow_inf_nan=False)
+    ancienne: dt.date | None = None
+
+
+def _dossier_saisie(cid: str) -> Path:
+    if cid not in {c["id_compte"] for c in soldes.lister(app_dir())}:       # jamais un chemin venu de la page
+        raise HTTPException(404, "Aucun solde saisi à la main pour ce compte.")
+    return app_dir() / cid
+
+
+def _relire_ou_restaurer(dossier: Path, copie: Path) -> None:
+    try:
+        ok = _reimport()["ok"]
+    except HTTPException:
+        soldes.restaurer(dossier, copie)
+        raise
+    if not ok:
+        soldes.restaurer(dossier, copie)
+        raise HTTPException(400, "Tes données n'ont pas pu être relues : rien n'a été changé.")
+
+
+@app.post("/api/soldes/{cid}")
+def solde_edit(cid: str, body: SaisieBody):
+    d = _dossier_saisie(cid)
+    if body.date > dt.date.today():
+        raise HTTPException(400, "Choisis une date passée, ou aujourd'hui.")
+    try:
+        copie = soldes.enregistrer(d, db.DATA_DIR / "corbeille", body.date.isoformat(), body.solde, body.ancienne and body.ancienne.isoformat())
+    except KeyError:
+        raise HTTPException(404, "Ce solde n'existe plus : recharge la page.") from None
+    except ValueError:
+        raise HTTPException(409, "Il y a déjà un solde à cette date : corrige-le plutôt.") from None
+    _relire_ou_restaurer(d, copie)
+    return {"ok": True}
+
+
+@app.delete("/api/soldes/{cid}/{date}")
+def solde_delete(cid: str, date: dt.date):
+    d = _dossier_saisie(cid)
+    try:
+        copie, compte = soldes.supprimer(d, db.DATA_DIR / "corbeille", date.isoformat())
+    except KeyError:
+        raise HTTPException(404, "Ce solde n'existe plus : recharge la page.") from None
+    _relire_ou_restaurer(d, copie)
+    return {"ok": True, "compte_supprime": compte}
 
 
 @app.delete("/api/banque/sessions/{session_id}")
@@ -542,6 +613,23 @@ def subscription_ignore(body: IgnoreBody):
     return {"ok": True}
 
 
+class AnnuelBody(BaseModel):
+    cle: str
+    annuel: bool = True
+
+
+@app.post("/api/abonnements/annuel")
+def subscription_yearly(body: AnnuelBody):
+    """Un service payé une seule fois est annuel : il compte alors parmi les abonnements, ramené au mois."""
+    conf = db.read_settings()
+    cur = [k for k in conf.get("abonnements_annuels", []) if k != body.cle]
+    conf["abonnements_annuels"] = cur + ([body.cle] if body.annuel else [])
+    db.write_settings(conf)
+    with _lock:
+        _cache["key"] = None
+    return {"ok": True}
+
+
 class NomBody(BaseModel):
     cle: str
     nom: str = ""
@@ -564,6 +652,11 @@ def subscription_name(body: NomBody):
 @app.get("/api/conseils")
 def insights():
     return engine().insights()
+
+
+@app.get("/api/economies")
+def savings_leads():
+    return engine().savings_leads()
 
 
 @app.get("/api/performance-mensuelle")
@@ -595,6 +688,9 @@ async def budget_load(file: UploadFile = File(...)):
     old = budget_prevu.load(_budget_file())
     if old:      # garde les règles et les dates déjà choisies dans l'app
         cfg["regles"] = list({r["mot"]: r for r in cfg["regles"] + old["regles"]}.values())
+        cfg["exceptions"] = cfg["exceptions"] or old.get("exceptions", [])
+        connus = {(p["categorie"], p["poste"]) for p in cfg["postes"]}
+        cfg["postes"] += [p for p in old["postes"] if p.get("suivi") and (p["categorie"], p["poste"]) not in connus]
         dates = {x["nom"]: x["debut"] for x in old["lieux"]}
         for x in cfg["lieux"]:
             x["debut"] = x["debut"] or dates.get(x["nom"])
@@ -636,22 +732,67 @@ def budget_amount(body: PosteBody):
     return {"ok": True}
 
 
-class RegleBody(BaseModel):
-    mot: str
+class SuiviBody(BaseModel):
+    budget: float | None = Field(None, ge=0)
+    hors_comptes: float = Field(0, ge=0)
+
+
+class NouveauPosteBody(BaseModel):
     categorie: str
     poste: str
+    suivi: SuiviBody | None = None
+
+
+@app.post("/api/budget/poste/nouveau")
+def budget_new_line(body: NouveauPosteBody):
+    """Ajoute un poste de dépense, ou change le suivi d'un poste qui existe déjà."""
+    cfg = _budget_edit()
+    cat, poste = " ".join(body.categorie.split())[:40], " ".join(body.poste.split())[:60]
+    if not cat or not poste or cat.lower() in ("à classer", "à catégoriser", budget_prevu.INTERNE.lower()):
+        raise HTTPException(400, "Donne un nom à la catégorie et au poste.")
+    p = next((p for p in cfg["postes"] if (p["categorie"], p["poste"]) == (cat, poste)), None)
+    if p is None:
+        p = {"categorie": cat, "poste": poste, "prevu": 0.0, "sens": "depense", "reference": {}}
+        # à la suite de sa catégorie, sinon après la dernière dépense
+        rang = [i for i, x in enumerate(cfg["postes"]) if x["categorie"] == cat] or [i for i, x in enumerate(cfg["postes"]) if x["sens"] != "revenu"]
+        cfg["postes"].insert(rang[-1] + 1 if rang else 0, p)
+    elif not body.suivi:
+        raise HTTPException(400, "Ce poste existe déjà.")
+    if body.suivi:
+        p["suivi"] = {"budget": body.suivi.budget or None, "hors_comptes": body.suivi.hors_comptes}
+    budget_prevu.save(_budget_file(), cfg)
+    return {"ok": True}
+
+
+class MouvementBody(BaseModel):
+    date: dt.date
+    libelle: str
+    montant: float
+
+
+class RegleBody(BaseModel):
+    mot: str = ""
+    categorie: str
+    poste: str
+    mouvement: MouvementBody | None = None
+    seul: bool = False          # classer ce paiement seulement, sans règle
 
 
 @app.post("/api/budget/regle")
 def budget_rule(body: RegleBody):
     cfg = _budget_edit()
     mot = " ".join(body.mot.lower().split())
-    if len(mot) < 3:
+    mv = body.mouvement.model_dump() if body.mouvement else None
+    if body.seul and not mv:
+        raise HTTPException(400, "Paiement à classer manquant.")
+    if not body.seul and len(mot) < 3:
         raise HTTPException(400, "Mot-clé trop court : garde au moins 3 lettres.")
     if body.categorie != budget_prevu.INTERNE and not any(
             (p["categorie"], p["poste"]) == (body.categorie, body.poste) for p in cfg["postes"]):
         raise HTTPException(400, "Poste inconnu.")
-    cfg["regles"] = [r for r in cfg["regles"] if r["mot"] != mot] + [{"mot": mot, "categorie": body.categorie, "poste": body.poste}]
+    if mv and not body.seul and not budget_prevu.contient(mot, mv["libelle"]):
+        raise HTTPException(400, f"« {mot} » n'est pas dans le libellé de ce paiement : {mv['libelle']}")
+    budget_prevu.classer(cfg, mot, body.categorie, body.poste, mv, body.seul)
     budget_prevu.save(_budget_file(), cfg)
     return {"ok": True}
 
@@ -682,6 +823,7 @@ class ProjetBody(BaseModel):
     bourse: float | None = None         # part en Bourse voulue, en %
     securiser: float = 0.0              # années avant la date pendant lesquelles la part en Bourse baisse
     ailleurs: float = 0.0               # argent de cette poche gardé hors de Braquet (PEE, PER…)
+    tous_les: int | None = Field(None, ge=6, le=600)    # mois entre deux achats, si la dépense revient
 
 
 def _save_projects(rows: list[dict]) -> dict:
@@ -714,7 +856,9 @@ def project_save(body: ProjetBody):
     old = next((x for x in rows if x["id"] == pid), {})
     used = {x.get("couleur") for x in rows}
     couleur = old.get("couleur") if old.get("couleur") is not None else next(k for k in range(len(rows) + 1) if k not in used)
-    garde = {k: old[k] for k in ("taux", "ferme", "pause") if k in old}      # réglés dans les jauges
+    garde = {k: old[k] for k in ("taux", "ferme", "pause", "tous_les") if k in old}      # réglés dans les jauges
+    if body.tous_les:
+        garde["tous_les"] = body.tous_les
     row = {**garde, "id": pid, "couleur": couleur, "ailleurs": body.ailleurs, "nom": nom, "cible": body.cible, "date": body.date.isoformat() if body.date else None,
            "versement": body.versement, "reserve": 0.0 if body.comptes else body.reserve, "comptes": body.comptes,
            "placements": 0.0 if body.comptes else body.placements, "bourse": body.bourse, "securiser": body.securiser}
@@ -768,6 +912,34 @@ def strategy_save(body: ReglesBody):
     return {"ok": True}
 
 
+class SituationBody(BaseModel):
+    rattache: bool = False
+    lep: bool = False
+    tranche: Literal[0, 11, 30, 41, 45] = 11
+    mois_securite: float = Field(3, ge=0, le=24)
+    or_: bool = Field(False, alias="or")
+    or_physique: bool = False
+    scpi: bool = False
+    paris: bool = False
+    crypto: bool = False
+
+
+@app.get("/api/propositions")
+def investment_scenarios():
+    return engine().investment_scenarios()
+
+
+@app.post("/api/propositions")
+def investment_situation(body: SituationBody):
+    """Enregistre la situation et les options choisies ; ne touche ni aux poches ni aux comptes."""
+    conf = db.read_settings()
+    conf["situation"] = body.model_dump(by_alias=True)
+    db.write_settings(conf)
+    with _lock:
+        _cache["key"] = None
+    return engine().investment_scenarios()
+
+
 # ---------------------------------------------------------------- jauges des poches
 class PocheBody(BaseModel):
     id: str
@@ -777,6 +949,7 @@ class PocheBody(BaseModel):
     taux: float = Field(0, ge=0, le=15)
     ferme: bool = False
     pause: bool = False
+    tous_les: int | None = Field(None, ge=6, le=poches.LIMITE)
 
 
 class PlanBody(BaseModel):
@@ -830,7 +1003,7 @@ def pockets_save(body: PlanBody):
     out = []
     for p in plan["poches"]:
         x = {**rows[p["id"]], "cible": round(p["cible"], 2), "versement": round(p["versement"], 2), "date": _fin_de_mois(e.today, p["mois"]),
-             "ferme": p["ferme"], "pause": p["pause"]}
+             "ferme": p["ferme"], "pause": p["pause"], "tous_les": p["tous_les"]}
         if not p["taux_auto"]:
             x["taux"] = p["taux"]
         out.append(x)

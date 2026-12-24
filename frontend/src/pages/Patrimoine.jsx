@@ -1,12 +1,16 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { useApi, useApp, fmtEur, fmtNum, fmtPct, periodLong, colorOf } from '../lib.js'
+import { Link, useSearchParams } from 'react-router-dom'
+import { DEMO, useApi, useApp, fmtEur, fmtNum, fmtPct, periodLong, colorOf } from '../lib.js'
 import { PeriodChips, Delta, Empty, ErrorBox, IconDot } from '../components/ui.jsx'
 import { Sparkline } from '../components/charts.jsx'
+import SoldesSaisis from '../components/SoldesSaisis.jsx'
 
 export default function Patrimoine() {
   const { status } = useApp()
-  const [tab, setTab] = useState('comptes')
+  // dans l'adresse : la page est reconstruite après chaque changement de données
+  const [params, setParams] = useSearchParams()
+  const vue = params.get('vue'), tab = ['positions', ...(DEMO ? [] : ['soldes'])].includes(vue) ? vue : 'comptes'
+  const setTab = (t) => setParams(t === 'comptes' ? {} : { vue: t }, { replace: true })
   return (
     <>
       <div className="topbar"><h1>Patrimoine</h1><PeriodChips /></div>
@@ -15,8 +19,9 @@ export default function Patrimoine() {
           <div className="tabs" role="tablist">
             <button role="tab" aria-selected={tab === 'comptes'} className={'tab' + (tab === 'comptes' ? ' on' : '')} onClick={() => setTab('comptes')}>Actifs et passifs</button>
             <button role="tab" aria-selected={tab === 'positions'} className={'tab' + (tab === 'positions' ? ' on' : '')} onClick={() => setTab('positions')}>Positions</button>
+            {!DEMO && <button role="tab" aria-selected={tab === 'soldes'} className={'tab' + (tab === 'soldes' ? ' on' : '')} onClick={() => setTab('soldes')}>Soldes saisis</button>}
           </div>
-          {tab === 'comptes' ? <Comptes /> : <Positions />}
+          {tab === 'comptes' ? <Comptes /> : tab === 'soldes' ? <SoldesSaisis /> : <Positions />}
         </>
       )}
     </>

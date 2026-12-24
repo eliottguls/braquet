@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, useApi, useApp, fmtEur, fmtPct, fmtDate, colorOf, DEMO } from '../lib.js'
-import { Empty, ErrorBox, Repli, Skeleton } from '../components/ui.jsx'
+import { Montant, Empty, ErrorBox, Repli, Skeleton } from '../components/ui.jsx'
 import { Formulaire, ProjetsTabs } from './Objectifs.jsx'
 
 const nombre = (v) => Number(String(v).replace(/\s/g, '').replace(',', '.')) || 0
@@ -29,7 +29,7 @@ export default function Strategie() {
         <div className="home">
           <section className="home-main" aria-label="Ton virement du mois">
             <div className="muted">Chaque mois, selon tes règles</div>
-            <div className="big num">{fmtEur(m.total)}</div>
+            <Montant as="div" id="virement" className="big num" value={m.total} />
             <div className="change">{m.total <= 0 ? 'Ajoute un montant par mois à tes poches pour savoir où le mettre.' : choisi ? 'à répartir comme ci-dessous, sans rien vendre' : 'Choisis la part en Bourse de tes poches pour savoir où les mettre.'}</div>
             {m.total > 0 && choisi && <>
               <div className="split" role="img" aria-label={`${fmtEur(m.bourse)} en Bourse, ${fmtEur(m.sur)} en sûr`}>
@@ -76,7 +76,7 @@ function Poche({ p, edit }) {
       <div className="spread"><span className="grow"><b className="projet-nom"><i style={{ background: colorOf('poche', `projet-${p.id}`, p.app) }} />{p.nom}</b><small>{p.date ? `${duree(p.mois_restants)}, ${fmtDate(p.date, { month: 'long', year: 'numeric' })}` : 'Sans date'}{p.versement > 0 && `, ${fmtEur(p.versement)} par mois`}</small></span>
         <span className="amount num"><b>{fmtEur(p.actuel)}</b>{p.cible != null && <small>sur {fmtEur(p.cible)}</small>}</span></div>
       {p.actuel > 0 && <div className="jauge" role="img" aria-label={`${pct(p.part || 0)} en Bourse${p.part_visee != null ? `, ${pct(p.part_visee)} voulus` : ''}`}><i style={{ width: `${p.part || 0}%` }} />{p.part_visee != null && <em style={{ left: `${p.part_visee}%` }} />}</div>}
-      <p style={{ margin: '8px 0 0' }}>{p.actuel > 0 ? <><b className="num">{pct(p.part || 0)}</b> en Bourse</> : 'Poche vide pour le moment'}{p.part_visee != null ? <>, <b className="num">{pct(p.part_visee)}</b> voulus{p.app.securiser > 0 && p.part_visee < p.app.bourse ? ` (tu sécurises : ${pct(p.app.bourse)} au départ)` : ''}.</> : '. Part voulue pas encore choisie.'}</p>
+      <p style={{ margin: '8px 0 0' }}>{p.actuel > 0 ? <><b className="num">{pct(p.part || 0)}</b> en Bourse</> : 'Poche vide pour le moment'}{p.part_visee != null ? <>, <b className="num">{pct(p.part_visee)}</b> voulus{p.app.securiser > 0 && p.part_visee < p.app.bourse ? ` (tu sécurises : ${pct(p.app.bourse)} au départ)` : ''}.</> : '. Tu n\'as pas encore choisi la part à mettre en Bourse : touche Modifier.'}</p>
       {p.atteint ? <p style={{ marginBottom: 0 }}>Montant atteint : plus rien à verser.</p> : r && <p style={{ marginBottom: 0 }}>
         {r.chance != null && <>Tu atteins ton montant dans <b className="num">{chance(r.chance)}</b> des simulations. </>}
         {r.chance != null && r.chance < 80 && <>Pour y arriver 8 fois sur 10, il faudrait <b className="num">{fmtEur(Math.ceil(r.besoin))}</b> par mois. </>}

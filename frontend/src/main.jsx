@@ -2,6 +2,7 @@ import { StrictMode, Suspense, lazy, useState, useEffect, useCallback, useRef } 
 import { createRoot } from 'react-dom/client'
 import { HashRouter, Link, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import '@fontsource-variable/archivo/standard.css'
+import '@fontsource-variable/inter/wght.css'
 import './styles.css'
 import { AppCtx, api, fmtDate, DEMO, setDiscret } from './lib.js'
 import { Skeleton } from './components/ui.jsx'
@@ -12,6 +13,7 @@ const Patrimoine = lazy(() => import('./pages/Patrimoine.jsx'))
 const Compte = lazy(() => import('./pages/Compte.jsx'))
 const Objectifs = lazy(() => import('./pages/Objectifs.jsx'))
 const Strategie = lazy(() => import('./pages/Strategie.jsx'))
+const Propositions = lazy(() => import('./pages/Propositions.jsx'))
 const Jauges = lazy(() => import('./pages/Jauges.jsx'))
 const Analyse = lazy(() => import('./pages/Analyse.jsx'))
 const Import = lazy(() => import('./pages/Import.jsx'))
@@ -19,6 +21,7 @@ const Budget = lazy(() => import('./pages/Budget.jsx'))
 const Bilan = lazy(() => import('./pages/Bilan.jsx'))
 const Titre = lazy(() => import('./pages/Titre.jsx'))
 const Abonnements = lazy(() => import('./pages/Abonnements.jsx'))
+const Economies = lazy(() => import('./pages/Economies.jsx'))
 const Banque = lazy(() => import('./pages/Banque.jsx'))
 const Reglages = lazy(() => import('./pages/Reglages.jsx'))
 
@@ -74,9 +77,9 @@ function App() {
           <nav className="nav" aria-label="Menu principal">
             <NavLink to="/" end>{I.synth}<span>Synthèse</span></NavLink>
             <NavLink to="/patrimoine" className={act(/^\/(patrimoine|compte)/)}>{I.patri}<span>Patrimoine</span></NavLink>
-            <NavLink to="/budget" className={act(/^\/(budget|abonnements)/)}>{I.budget}<span>Budget</span></NavLink>
+            <NavLink to="/budget" className={act(/^\/(budget|abonnements|economies)/)}>{I.budget}<span>Budget</span></NavLink>
             <NavLink to="/analyse" className={act(/^\/(analyse|titre)/)}>{I.place}<span>Placements</span></NavLink>
-            <NavLink to="/objectifs" className={act(/^\/(objectifs|strategie|bilan)/)}>{I.goal}<span>Projets</span></NavLink>
+            <NavLink to="/objectifs" className={act(/^\/(objectifs|propositions|strategie|jauges|bilan)/)}>{I.goal}<span>Projets</span></NavLink>
           </nav>
           <NavLink to="/reglages" className={(x) => 'side-link' + (act(/^\/(reglages|banque|import)/)(x) ? ' active' : '')}>{I.gear}<span>Banques et réglages</span></NavLink>
           {DEMO && <div className="alert" style={{ margin: '12px 4px 0', fontSize: 12 }}>Démo en ligne : toutes les données sont fictives.</div>}
@@ -93,6 +96,7 @@ function App() {
             {DEMO && <span className="pill flat" style={{ marginLeft: 'auto' }}>Démo fictive</span>}
             <span className="row" style={{ marginLeft: DEMO ? 0 : 'auto', gap: 4, flexWrap: 'nowrap' }}>{eyeBtn}<Link to="/reglages" className="icon-btn" aria-label="Banques et réglages">{I.gear}</Link></span>
           </div>
+          <div className="page" key={pathname}>
           <Suspense fallback={<Skeleton />}>
           <Routes>
             <Route path="/" element={<Synthese />} />
@@ -101,16 +105,19 @@ function App() {
             <Route path="/budget" element={<Budget />} />
             <Route path="/objectifs" element={<Objectifs />} />
             <Route path="/strategie" element={<Strategie />} />
+            <Route path="/propositions" element={<Propositions />} />
             <Route path="/jauges" element={<Jauges />} />
             <Route path="/analyse" element={<Analyse />} />
             <Route path="/import" element={<Import />} />
             <Route path="/bilan" element={<Bilan />} />
             <Route path="/titre/:isin" element={<Titre />} />
             <Route path="/abonnements" element={<Abonnements />} />
+            <Route path="/economies" element={<Economies />} />
             <Route path="/reglages" element={<Reglages />} />
             <Route path="/banque" element={<Banque />} />
           </Routes>
           </Suspense>
+          </div>
         </main>
       </div>
     </AppCtx.Provider>

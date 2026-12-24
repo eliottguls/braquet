@@ -168,7 +168,7 @@ function Telephone() {
   const url = !DEMO && t?.adresse
   useEffect(() => {
     if (!url) return
-    QRCode.toString(url, { type: 'svg', margin: 1, color: { dark: '#10171b', light: '#eceeea' } }).then(setQr).catch(() => setQr(''))
+    QRCode.toString(url, { type: 'svg', margin: 1, color: { dark: '#000000', light: '#f4f4f5' } }).then(setQr).catch(() => setQr(''))
   }, [url])
   const onPhone = typeof location !== 'undefined' && location.hostname.endsWith('.ts.net')
   let body
@@ -190,6 +190,11 @@ function Telephone() {
       <div>
         <div className="small muted">Adresse à ouvrir sur ton téléphone, Tailscale activé</div>
         <div className="num" style={{ fontWeight: 650, wordBreak: 'break-all', margin: '4px 0 10px' }}>{t.adresse}</div>
+        {t.ancienne_adresse ? <div className="alert">Ce PC a changé de nom dans Tailscale : relance <strong>telephone.bat</strong> pour partager la nouvelle adresse.</div>
+          : t.essai && !t.essai.ok ? <div className="alert">Cette adresse ne répond pas, même depuis ce PC ({t.essai.erreur}). Relance <strong>telephone.bat</strong>, puis vérifie à nouveau.</div>
+            : t.telephones?.length === 0 ? <div className="alert">Aucun téléphone sur ton compte Tailscale : installe l'app Tailscale dessus et connecte-toi avec le même compte que sur ce PC.</div>
+              : t.telephones?.every((x) => !x.en_ligne) ? <div className="alert">{t.telephones.map((x) => x.nom).join(', ')} : pas connecté à Tailscale. Ouvre l'app Tailscale dessus et active-la.</div>
+                : t.telephones && <p className="small" style={{ margin: '0 0 10px' }}><span className="pill up">✓ {t.telephones.filter((x) => x.en_ligne).map((x) => x.nom).join(', ')} connecté</span></p>}
         <ul className="small muted" style={{ margin: 0, paddingLeft: 18 }}>
           <li>Scanne le QR code, puis « Ajouter à l'écran d'accueil » pour l'avoir comme une appli.</li>
           <li>Ce PC doit être allumé, avec Braquet lancé. <strong>demarrage-auto.bat</strong> le lance à chaque ouverture de session.</li>

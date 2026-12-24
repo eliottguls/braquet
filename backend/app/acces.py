@@ -35,7 +35,7 @@ def _run(cli: str, args: list[str], timeout: float = 4.0) -> str | None:
 def parse_status(status_json: str | None, serve_json: str | None, port: int = 8765) -> dict:
     """Traduit les sorties JSON de `tailscale status` et `tailscale serve status` pour l'écran Import."""
     out = {"installe": True, "connecte": False, "etat": None, "machine": None, "adresse": None,
-           "partage_actif": False, "commande": f"tailscale serve --bg {port}"}
+           "partage_actif": False, "commande": f"tailscale serve --bg {port}", "ancienne_adresse": False, "telephones": []}
     try:
         st = json.loads(status_json) if status_json else {}
     except ValueError:
@@ -58,7 +58,24 @@ def parse_status(status_json: str | None, serve_json: str | None, port: int = 87
                 out["adresse"] = f"https://{host}/" if p in ("", "443") else f"https://{host}:{p}/"
     if not out["adresse"] and dns and out["partage_actif"]:
         out["adresse"] = f"https://{dns}/"
+    # PC renommé dans Tailscale : le partage reste accroché à l'ancien nom et ne répond plus
+    out["ancienne_adresse"] = bool(out["adresse"] and dns and out["adresse"].split("//")[1].split("/")[0].split(":")[0] != dns)
+    # mes téléphones seulement, pas les appareils qu'on m'aurait partagés
+    out["telephones"] = [{"nom": p.get("HostName") if p.get("HostName") not in (None, "", "localhost") else (p.get("DNSName") or "").split(".")[0],
+                          "en_ligne": bool(p.get("Online")), "vu": None if str(p.get("LastSeen") or "0001").startswith("0001") else p["LastSeen"]}
+                         for p in (st.get("Peer") or {}).values()
+                         if str(p.get("OS") or "").lower() in ("ios", "android") and p.get("UserID") == me.get("UserID")]
     return out
+
+
+def essai(url: str) -> dict:
+    """Ouvre l'adresse du téléphone depuis ce PC : dit si le partage et son certificat répondent."""
+    import httpx
+    try:
+        r = httpx.get(url, timeout=8)
+        return {"ok": r.status_code == 200, "erreur": None if r.status_code == 200 else f"réponse {r.status_code}"}
+    except httpx.HTTPError as exc:
+        return {"ok": False, "erreur": (str(exc) or type(exc).__name__)[:200]}
 
 
 def status(port: int = 8765) -> dict:
@@ -66,4 +83,7 @@ def status(port: int = 8765) -> dict:
     if not cli:
         return {"installe": False, "connecte": False, "etat": None, "machine": None, "adresse": None,
                 "partage_actif": False, "commande": f"tailscale serve --bg {port}"}
-    return parse_status(_run(cli, ["status", "--json"]), _run(cli, ["serve", "status", "--json"]), port)
+    out = parse_status(_run(cli, ["status", "--json"]), _run(cli, ["serve", "status", "--json"]), port)
+    if out["connecte"] and out["adresse"]:
+        out["essai"] = essai(out["adresse"])
+    return out

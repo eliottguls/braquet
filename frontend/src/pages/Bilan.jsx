@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useApi, useApp, fmtEur, fmtSigned, fmtPct, fmtDate, fmtMonth, colorOf, tone } from '../lib.js'
-import { Empty, ErrorBox, Skeleton } from '../components/ui.jsx'
+import { Choix, Empty, ErrorBox, Skeleton } from '../components/ui.jsx'
 import { EvolutionChart } from '../components/charts.jsx'
 
 const nomMois = (m, annee = true) => fmtDate(m + '-01', { month: 'long', ...(annee ? { year: 'numeric' } : {}) })
@@ -12,7 +12,7 @@ export default function Bilan() {
   return (
     <>
       <div className="topbar no-print"><h1>Bilans</h1>
-        <div className="chips" role="group" aria-label="Type de bilan">{[['mois', 'Mon mois'], ['complet', 'Complet']].map(([k, l]) => <button key={k} className={'chip' + (vue === k ? ' on' : '')} aria-pressed={vue === k} onClick={() => setVue(k)}>{l}</button>)}</div>
+        <Choix label="Type de bilan" options={[['mois', 'Mon mois'], ['complet', 'Complet']]} value={vue} onChange={setVue} />
         <button type="button" className="btn" onClick={() => window.print()} title="Choisis « Enregistrer au format PDF » dans la fenêtre d'impression">Imprimer ou PDF</button></div>
       {vue === 'mois' ? <Mois /> : <Complet />}
     </>

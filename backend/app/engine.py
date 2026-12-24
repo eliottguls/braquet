@@ -152,7 +152,7 @@ class Account:
         return self.type == "Crédit"
 
 
-from . import compositions, recurrents  # noqa: E402
+from . import budget_prevu, compositions, economies, propositions, recurrents  # noqa: E402
 
 
 class Engine:
@@ -521,6 +521,11 @@ class Engine:
         flows = float(f.sum())
         return float(a.value.get(e, 0.0)) - v_s - flows, v_s + max(flows, 0.0)
 
+    def total_gain(self, accs: list[Account]) -> tuple[float, float]:
+        """(gain depuis l'ouverture, argent versé) : valeur du jour moins tout ce qui a été versé, y compris avant une reprise."""
+        verse = sum(float(a.ext_flows.sum()) - a.gain_before for a in accs)
+        return sum(float(a.value.iloc[-1]) for a in accs) - verse, verse
+
     def variation(self, accs: list[Account], s: pd.Timestamp, e: pd.Timestamp | None = None) -> dict:
         e = e or self.today
         tot = self.total_series(accs)
@@ -673,6 +678,7 @@ class Engine:
         credit = sum(float(a.value.iloc[-1]) - float(a.value.get(s, 0.0)) for a in accs if a.is_liability)
         origin = {"epargne": _r((var["variation"] or 0) - gain - credit),
                   "bourse": _r(gain) if any(a.kind == "operations" for a in accs) else None,
+                  "bourse_total": _r(self.total_gain([a for a in accs if a.kind == "operations"])[0]) if any(a.kind == "operations" for a in accs) else None,
                   "credit": _r(credit) if any(a.is_liability for a in accs) else None}
         return {
             "origine": origin, "historique_estime": [a.nom for a in accs if a.history == "constant"],
@@ -980,6 +986,15 @@ class Engine:
         d = pd.Timestamp(date)
         return max(0, (d.year - today.year) * 12 + d.month - today.month)
 
+    def prochaine(self, x: dict) -> str | None:
+        """Date d'une poche ; si la dépense revient, une date passée avance jusqu'à la prochaine."""
+        if not x.get("date") or not x.get("tous_les"):
+            return x.get("date")
+        d, k = pd.Timestamp(x["date"]), 0
+        while d + pd.DateOffset(months=k) <= self.today:
+            k += int(x["tous_les"])
+        return (d + pd.DateOffset(months=k)).date().isoformat()
+
     @staticmethod
     def _part_at(part: float, months_left, secure_years: float):
         """Part en Bourse à n mois de la date : elle baisse régulièrement jusqu'à 0 pendant les dernières années choisies."""
@@ -1017,7 +1032,7 @@ class Engine:
             v = float(x.get("versement") or 0)
             rows.append({"id": x["id"], "nom": x["nom"], "debut": _r(now), "cible": float(x.get("cible") or max(1000.0, round(now + v * n))), "mois": min(n, 600),
                          "versement": v, "taux": _r(self._pocket_rate(x) * 100), "taux_auto": x.get("bourse") is not None,
-                         "couleur": x.get("couleur"), "ferme": bool(x.get("ferme")), "pause": bool(x.get("pause")), "regle": bool(x.get("cible") and x.get("date"))})
+                         "couleur": x.get("couleur"), "ferme": bool(x.get("ferme")), "pause": bool(x.get("pause")), "tous_les": x.get("tous_les"), "regle": bool(x.get("cible") and x.get("date"))})
         ids = {r["id"] for r in rows}
         return {"salaire": _r(sal), "depenses": _r(dep), "mesure": c.get("salaire") is None, "prime": float(c.get("prime") or 0), "prime_mois": int(c.get("prime_mois") or 6),
                 "prime_poche": c.get("prime_poche") if c.get("prime_poche") in ids else None, "reste_poche": c.get("reste_poche") if c.get("reste_poche") in ids else None,
@@ -1141,6 +1156,35 @@ class Engine:
                 "regles": {"mois_securite": c.get("mois_securite"), "tolerance": tol, "taux_sur": float(c.get("taux_sur") or 0), "lignes": c.get("lignes") or {}, "notes": c.get("notes") or ""},
                 "depenses": _r(hab["depenses"]), "epargne": _r(hab["epargne"]), "comptes": self.goals()["comptes"],
                 "hypotheses": {"rendement": _r(self.hyp_num("rendement_actions", 0.05) * 100, 1), "volatilite": _r(self.hyp_num("volatilite_actions", 0.15) * 100, 1)}}
+
+    def investment_scenarios(self) -> dict:
+        """Trois scénarios d'investissement calculés sur les comptes, les poches et le budget (voir `propositions`)."""
+        c, hab = self.plan, self.saving_habits()
+        comptes: dict[str, float] = {}
+        salariale = 0.0
+        for a in self.accounts.values():
+            v = float(a.value.iloc[-1])
+            t = "Livret Jeune" if a.category == "Livrets" and "jeune" in a.nom.lower() else a.type
+            if a.category == "Livrets" and t not in propositions.LIVRETS:
+                t = "Compte courant"        # livret bancaire : argent disponible, à replacer
+            if t == "Compte courant" or t in propositions.LIVRETS:
+                comptes[t] = comptes.get(t, 0.0) + v
+            elif t in ("PEE", "PERCOL"):
+                salariale += v
+        poches = []
+        for x in self.projets:
+            _, stock = self._pocket_money(x)
+            poches.append({"id": x["id"], "nom": x["nom"], "cible": float(x["cible"]) if x.get("cible") else None, "date": x.get("date"), "couleur": x.get("couleur"),
+                           "mois": self._months_to(self.today, x.get("date")), "bourse": stock, "ailleurs": float(x.get("ailleurs") or 0), "ferme": bool(x.get("ferme")), "tous_les": x.get("tous_les")})
+        dep = c.get("depenses") if c.get("depenses") is not None else max(0.0, hab["depenses"] or 0.0)
+        capacite = float(c["salaire"]) - float(dep) if c.get("salaire") is not None else float(hab["epargne"] or 0.0)
+        suivis = self._suivis(self._budget_frame()) if self.suivis else []
+        inv = self._placed()
+        return propositions.calculer({
+            "comptes": comptes, "salariale": salariale, "poches": poches, "depenses": float(dep), "capacite": capacite, "prime": float(c.get("prime") or 0),
+            "proches": sum(max(0.0, s["reste"] or 0.0) for s in suivis), "bourse": sum(float(a.value.iloc[-1]) for a in inv),
+            "pea_verse": sum(max(0.0, float(a.ext_flows.sum())) for a in inv if a.type == "PEA"),
+            "rendement": self.hyp_num("rendement_actions", 0.05) * 100, "volatilite": self.hyp_num("volatilite_actions", 0.15) * 100}, self.situation)
 
     def analysis(self, period: str) -> dict:
         s = self.inv_from(self.period_start(period))
@@ -1367,15 +1411,15 @@ class Engine:
         if not inv:
             return {"vide": True}
         value = float(self.total_series(inv).iloc[-1])
-        verse = sum(float(a.ext_flows.sum()) - a.gain_before for a in inv)
+        gain, verse = self.total_gain(inv)
         rows = [p for g in self.positions(period)["groupes"] for p in g["positions"] if p["quantite"] and p["quantite"] > 1e-9]
         rows.sort(key=lambda p: -(p["valeur"] or 0))
         for p in rows:
             p["part"] = _r(p["valeur"] / value * 100, 1) if p["valeur"] is not None and value > 0.005 else None
         var = self.variation(inv, s)
         cash = sum(float(a.cash.iloc[-1]) for a in inv if a.cash is not None)
-        return {"vide": False, "debut": s.date().isoformat(), "repris": s > self.period_start(period), "valeur": _r(value), "verse": _r(verse), "gain": _r(value - verse),
-                "gain_pct": _r((value - verse) / verse * 100) if verse > 0.005 else None,
+        return {"vide": False, "debut": s.date().isoformat(), "repris": s > self.period_start(period), "valeur": _r(value), "verse": _r(verse), "gain": _r(gain),
+                "gain_pct": _r(gain / verse * 100) if verse > 0.005 else None,
                 "gain_periode": var["plus_value"], "gain_periode_pct": var["plus_value_pct"],
                 "especes": _r(cash), "lignes": rows, "equivalent": self.index_equivalent(inv, s, value)}
 
@@ -1400,32 +1444,42 @@ class Engine:
         mv = self.t.get("mouvements", pd.DataFrame())
         if not len(mv):
             return pd.DataFrame(columns=["date", "id_compte", "libelle", "montant", "categorie", "sous_categorie", "mois"])
-        rules = [(str(r["mot_cle"]).lower(), r["categorie"], r.get("sous_categorie"))
+        rules = [(" ".join(str(r["mot_cle"]).lower().split()) + (" " if str(r["mot_cle"]).endswith(" ") else ""), r["categorie"], r.get("sous_categorie"))
                  for r in self.t.get("regles", pd.DataFrame()).to_dict("records") if r.get("mot_cle") and r.get("categorie")]
         rows = []
         for r in mv.to_dict("records"):
             if r.get("date") is None or r.get("montant") is None:
                 continue
             lib = str(r.get("libelle") or "")
-            cat, sub = r.get("categorie"), None
-            if cat is None or (isinstance(cat, float) and math.isnan(cat)) or not str(cat).strip():
-                low = lib.lower()
-                hit = next(((c, sc) for k, c, sc in rules if k and k in low), None)
+            cat, sub, auto = r.get("categorie"), None, False
+            soi = recurrents.own_transfer(lib, set(self.owner))
+            seul = self.exceptions.get(budget_prevu.cle(r["date"], lib, r["montant"])) if self.exceptions else None
+            if seul:                               # ce paiement a été classé à part
+                cat, sub = seul
+            elif cat is None or (isinstance(cat, float) and math.isnan(cat)) or not str(cat).strip():
+                hit = next(((c, sc) for k, c, sc in rules if budget_prevu.contient(k, lib)), None)
                 bank = r.get("categorie_banque")
                 bank = str(bank).strip() if bank is not None and not (isinstance(bank, float) and math.isnan(bank)) else ""
-                own = None if hit else recurrents.own_transfer(lib, set(self.owner))
+                auto = not hit
+                own = None if hit else soi
                 if own and float(r["montant"]) > 0:
                     own = "Virement interne"       # l'arrivée ne compte pas : le départ est déjà compté
                 cat, sub = hit if hit else (own, None) if own else ((bank, None) if bank else ("À catégoriser", None))
             rows.append({"date": pd.Timestamp(r["date"]), "id_compte": r.get("id_compte"), "libelle": lib,
-                         "montant": float(r["montant"]), "categorie": cat, "sous_categorie": sub})
-        df = pd.DataFrame(rows)
+                         "montant": float(r["montant"]), "categorie": cat, "sous_categorie": sub, "auto": auto, "own": bool(soi), "fixe": bool(seul)})
+        recurrents.pair_transfers(rows, self.INTERNAL | self.SAVINGS)
+        df = pd.DataFrame(rows).drop(columns=["auto", "own", "fixe"])
         df["mois"] = df["date"].dt.strftime("%Y-%m")
         return df
 
+    exceptions: dict = {}                   # un paiement (date, libellé, montant) -> (catégorie, poste)
+    suivis: list = []                       # postes suivis depuis le début (budget_prevu, « suivi »)
     owner: frozenset = frozenset()          # prénom et nom du titulaire, pour reconnaître ses propres virements
+    banques_vides: list = []                # banques reliées qui n'ont transmis aucun compte
     abos_ignores: frozenset = frozenset()
+    annuels: frozenset = frozenset()        # services payés une fois, déclarés annuels
     cible: dict = {}                        # classe -> part visée (0 à 1)
+    situation: dict = {}                    # réponses utiles aux scénarios d'investissement
     strategie: dict = {}                    # règles d'investissement choisies dans l'app
     plan: dict = {}                         # revenus, dépenses et prime réglés dans les jauges
     projets: list = []                      # projets créés dans l'app
@@ -1443,6 +1497,10 @@ class Engine:
         df = self._with_nature(df)
         df = df[~((df["nature"] == "interne") & (df["montant"] > 0))]   # virement à soi-même : montré une fois, au départ
         out = recurrents.detect(df, self.today, self.abos_ignores)
+        if self.annuels:
+            once = recurrents.seen_once(df, self.today, {r["cle"] for r in out}, self.abos_ignores)
+            out = sorted(out + [recurrents.as_yearly(x, self.today) for x in once if x["cle"] in self.annuels],
+                         key=lambda r: (r["type"] != "abonnement", -r["par_mois"]))
         return [{**r, "nom": self.noms.get(r["cle"], r["nom"])} for r in out]
 
     def label_name(self, lib: str) -> str:
@@ -1460,12 +1518,29 @@ class Engine:
         iso = lambda d: d.date().isoformat()  # noqa: E731
         abos = [r for r in subs if r["type"] == "abonnement"]
         ev = recurrents.month_events(subs, mois, self.today)
-        return {"mois": mois, "aujourdhui": iso(self.today),
+        mv = self._budget_frame()
+        vus = mv.groupby("id_compte")["date"].agg(["min", "count"]).to_dict("index") if len(mv) else {}
+        nom = lambda i: self.accounts[i].nom if i in self.accounts else i  # noqa: E731
+        return {"comptes": [{"id": i, "nom": nom(i), "operations": int(x["count"]), "depuis": iso(x["min"])} for i, x in sorted(vus.items())]
+                + [{"id": a.id, "nom": a.nom, "operations": 0, "depuis": None} for a in self.accounts.values() if a.type == "Compte courant" and a.id not in vus],
+                "banques_vides": self.banques_vides,
+                "vus_une_fois": [{**{k: v for k, v in x.items() if k != "categorie"}, "nom": self.noms.get(x["cle"], x["nom"]), "date": iso(x["date"]), "si_annuel": iso(x["si_annuel"]), "compte": nom(x["id_compte"])}
+                                 for x in recurrents.seen_once(mv, self.today, {r["cle"] for r in subs}, self.abos_ignores)] if len(mv) else [],
+                "mois": mois, "aujourdhui": iso(self.today),
                 "par_mois": _r(sum(r["par_mois"] for r in abos)), "par_an": _r(sum(r["par_an"] for r in abos)),
                 "reste_a_prelever": _r(sum(e["montant"] for e in ev if e["prevu"] and e["type"] == "abonnement")),
                 "evenements": [{**e, "date": iso(e["date"])} for e in ev],
-                "series": [{**{k: v for k, v in r.items() if k not in ("passes", "pas")}, "dernier": iso(r["dernier"]),
+                "series": [{**{k: v for k, v in r.items() if k not in ("passes", "pas", "cycle")}, "compte": nom(r["id_compte"]), "dernier": iso(r["dernier"]),
                             "prochain": iso(r["prochain"]), "depuis": iso(r["depuis"])} for r in subs]}
+
+    def savings_leads(self) -> dict:
+        """Pistes d'économies sur les 12 derniers mois complets."""
+        df = self._budget_frame()
+        if not len(df):
+            return {"vide": True}
+        cash = sum(float(a.value.iloc[-1]) for a in self.accounts.values() if a.type == "Compte courant")
+        return economies.compute(self._with_nature(df), self.today, self.recurring(), self.label_name, {s["poste"] for s in self.suivis}, cash,
+                                 sum(float(a.value.iloc[-1]) for a in self.accounts.values() if a.type == "Livret A"))
 
     def insights(self) -> dict:
         """Prévision de fin de mois et points à retenir, à partir des comptes courants."""
@@ -1485,7 +1560,7 @@ class Engine:
         # dépenses courantes : médiane par jour des mois complets précédents, hors récurrents
         keys = {r["cle"] for r in subs}
         dep = df[(df["nature"] == "depense")]
-        free = dep[~dep["libelle"].map(recurrents.key).isin(keys)]
+        free = dep[~recurrents.keys(dep).isin(keys)]
         full = sorted(m for m in df["mois"].unique() if m < mois)[1:][-6:]
         per_month = [-float(free.loc[free["mois"] == m, "montant"].sum()) for m in full]
         daily = float(np.median(per_month)) / 30.4 if per_month else 0.0
@@ -1543,6 +1618,18 @@ class Engine:
                 tot *= 1 + v / 100
             out.append({"annee": y, "mois": [r.get(i) for i in range(1, 13)], "total": _r((tot - 1) * 100)})
         return {"annees": out}
+
+    def _suivis(self, df: pd.DataFrame) -> list[dict]:
+        """Projets payés petit à petit : total depuis le premier paiement, tous mois confondus."""
+        out = []
+        for s in self.suivis:
+            g = df[(df["categorie"] == s["categorie"]) & (df["sous_categorie"] == s["poste"])].sort_values("date", ascending=False)
+            paye = float(-g["montant"].sum()) + s["hors_comptes"]
+            out.append({**s, "paye": _r(paye), "reste": _r(s["budget"] - paye) if s["budget"] else None,
+                        "depuis": g["date"].min().date().isoformat() if len(g) else None,
+                        "paiements": [{"date": r["date"].date().isoformat(), "nom": self.label_name(r["libelle"]), "montant": _r(-r["montant"])}
+                                      for r in g.to_dict("records")]})
+        return out
 
     def budget(self, mois: str | None = None) -> dict:
         df = self._budget_frame()
@@ -1614,6 +1701,7 @@ class Engine:
                 "a_classer": groups[:30], "a_classer_total": len(groups),
                 "revenus": _r(rev), "depenses": _r(dep), "epargne": _r(epa), "restant": _r(rev - dep - epa),
                 "taux_epargne": _r(epa / rev * 100, 1) if rev > 0 else None,
+                "suivis": self._suivis(df),
                 "categories": cats, "revenus_detail": incomes,
                 "flux": {"nodes": nodes, "links": links} if links else None,
                 "tendance": trend,

@@ -86,6 +86,8 @@ export const fmtPct = (v, signed = true) =>
 export const fmtDate = (iso, opts = { day: '2-digit', month: '2-digit', year: 'numeric' }) =>
   iso ? new Date(iso + 'T00:00:00').toLocaleDateString('fr-FR', opts) : '—'
 export const fmtMonth = (iso) => fmtDate(iso, { month: 'short', year: 'numeric' })
+// l'utilisateur a demandé moins de mouvement à son appareil
+export const calme = () => typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches
 export const tone = (v) => (v == null || Math.abs(v) < 0.005 ? 'flat' : v > 0 ? 'up' : 'down')
 
 export function untilLabel(iso) {
@@ -98,22 +100,22 @@ export function untilLabel(iso) {
 }
 
 // ---------- couleurs : chaque entité garde sa couleur, quel que soit son rang
-export const SERIES = ['#338ced', '#e76624', '#00a888', '#d28e05', '#e24d8b', '#0aac23', '#9887ef', '#eb6263']
+export const SERIES = ['#7f9bfa', '#f0946c', '#5cc9b5', '#e8b94f', '#e79ad6', '#7ccf86', '#ab98f2', '#ea6f7c']
 const CLASS_COLORS = {
   Actions: SERIES[0], Livrets: SERIES[1], 'Liquidités': SERIES[2], 'Fonds euros': SERIES[3],
   Crypto: SERIES[4], Immobilier: SERIES[5], Obligations: SERIES[6], 'Monétaire': SERIES[7],
   Or: '#a8946a', 'Non détaillé': '#6f6f6f', Autres: '#565656',
 }
-export const ACCENT = '#d9ae3f'
+export const ACCENT = '#f1c086'
 
 const POCHE_COLORS = { 'Sécurité': SERIES[2], Voiture: SERIES[1], Maison: SERIES[0], Retraite: SERIES[6], Plaisir: SERIES[4] }
 const CAT_COLORS = {
-  'Comptes bancaires': '#5b9dd9', Livrets: '#4fae8f', "Comptes d'investissement": '#d9ae3f', 'Assurance-vie': '#c77fb0',
-  'Épargne retraite et salariale': '#8f86d8', Crypto: SERIES[4], Immobilier: '#7fb069', 'Crédits': '#e0806f', Autres: '#6f6f6f',
+  'Comptes bancaires': '#7f9bfa', Livrets: '#5cc9b5', "Comptes d'investissement": '#f1c086', 'Assurance-vie': '#e79ad6',
+  'Épargne retraite et salariale': '#ab98f2', Crypto: SERIES[4], Immobilier: '#7ccf86', 'Crédits': '#ea6f7c', Autres: '#6f6f6f',
 }
 const BUDGET_COLORS = {
   Logement: SERIES[0], Alimentation: SERIES[1], Transport: SERIES[2], Loisirs: SERIES[4], Sport: SERIES[5],
-  Abonnements: SERIES[6], 'Santé': SERIES[7], Revenus: '#0aac23', 'Épargne': SERIES[3], Reste: '#6f6f6f', 'À catégoriser': '#565656',
+  Abonnements: SERIES[6], 'Santé': SERIES[7], Revenus: SERIES[5], 'Épargne': SERIES[3], Reste: '#6f6f6f', 'À catégoriser': '#565656',
 }
 // Catégorie inconnue : couleur tirée du nom, donc stable quel que soit son rang
 const hashColor = (name) => SERIES[[...String(name)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % SERIES.length]
@@ -124,9 +126,9 @@ export const colorOf = (kind, name, app) => {
 }
 
 export const STATUS = {
-  Atteint: { color: '#5bc27a', icon: '✓' },
-  'Dans les temps': { color: '#5bc27a', icon: '↗' },
-  'En cours': { color: '#338ced', icon: '•' },
+  Atteint: { color: '#4fc38a', icon: '✓' },
+  'Dans les temps': { color: '#4fc38a', icon: '↗' },
+  'En cours': { color: '#7f9bfa', icon: '•' },
   'En retard': { color: '#fbb315', icon: '!' },
-  'Sans cible': { color: '#9aa6a8', icon: '–' },
+  'Sans cible': { color: '#a2a3ab', icon: '–' },
 }

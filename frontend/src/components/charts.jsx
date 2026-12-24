@@ -1,12 +1,15 @@
-import { useId } from 'react'
+import { useId, useMemo } from 'react'
 import {
   Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, ComposedChart, Line, LineChart, Pie, PieChart,
   ResponsiveContainer, Sankey, Tooltip, XAxis, YAxis, ReferenceLine, ReferenceDot,
 } from 'recharts'
-import { fmtDate, fmtEur, fmtMonth, fmtPct, colorOf, isDiscret, ACCENT } from '../lib.js'
+import { fmtDate, fmtEur, fmtMonth, fmtPct, colorOf, isDiscret, calme, ACCENT } from '../lib.js'
 
-// mêmes valeurs que les jetons de styles.css ; ACCENT (laiton) = la série « moi »
-const AXIS = '#4a585e', GRID = '#2b373d', TEXT2 = '#9aa6a8', TEXT = '#eceeea'
+// mêmes valeurs que les jetons de styles.css ; ACCENT (pêche) = la série « moi »
+const AXIS = '#3a3b42', GRID = 'var(--grid)', TEXT2 = '#a2a3ab', TEXT = '#f4f4f5', UP = '#4fc38a', DOWN = '#f27d7d', BLEU = '#7f9bfa', ORANGE = '#f0946c', VERT = '#7ccf86', JAUNE = '#e8b94f', VIOLET = '#ab98f2', FOND = '#0f1012'
+// tracé de gauche à droite à l'ouverture, puis passage fluide d'une période à l'autre ;
+// plus court quand un curseur redessine la courbe en direct
+const anim = (ms = 700) => ({ isAnimationActive: !calme(), animationDuration: ms, animationEasing: 'ease-out' })
 const tick = { fill: TEXT2, fontSize: 12 }
 const kEur = (v) => isDiscret() ? '•••' : Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} k€` : `${Math.round(v)} €`
 
@@ -66,8 +69,8 @@ export function EvolutionChart({ data, height = 260, color = ACCENT, inside = fa
           : <YAxis orientation="right" tick={tick} tickFormatter={kEur} axisLine={false} tickLine={false} width={62} domain={['auto', 'auto']} />}
         <Tooltip cursor={{ stroke: TEXT2, strokeWidth: 1, strokeDasharray: '3 4' }}
           content={<Tip rows={(p) => [{ value: fmtEur(p[0].value) }]} />} />
-        <Area type="linear" dataKey="v" stroke={color} strokeWidth={2.25} fill={`url(#${id})`} isAnimationActive={false}
-          activeDot={{ r: 5, stroke: '#10171b', strokeWidth: 2.5 }} />
+        <Area type="linear" dataKey="v" stroke={color} strokeWidth={1.75} fill={`url(#${id})`} {...anim()}
+          activeDot={{ r: 5, stroke: FOND, strokeWidth: 2.5 }} />
       </AreaChart>
     </ResponsiveContainer>
     </div>
@@ -87,21 +90,21 @@ export function Sparkline({ data, width = 100, height = 32, plain = false }) {
   const pts = vs.map((v, i) => `${(i / (vs.length - 1)) * width},${height - 3 - ((v - min) / (max - min || 1)) * (height - 6)}`).join(' ')
   return (
     <svg width={width} height={height} aria-hidden="true">
-      <polyline points={pts} fill="none" stroke={plain ? TEXT2 : up ? '#5bc27a' : '#f07c74'} strokeWidth="1.5" strokeLinejoin="round" />
+      <polyline className="trace" pathLength="1" points={pts} fill="none" stroke={plain ? TEXT2 : up ? UP : DOWN} strokeWidth="1.5" strokeLinejoin="round" />
     </svg>
   )
 }
 
 export function Donut({ rows, kind, size = 170, center, vertical = false }) {
-  const data = (rows || []).filter((r) => (r.valeur || 0) > 0)
+  const data = useMemo(() => (rows || []).filter((r) => (r.valeur || 0) > 0), [JSON.stringify(rows)])
   if (!data.length) return <div className="muted small">Rien à répartir.</div>
   return (
     <div className="row donut-row" style={{ gap: 20, alignItems: 'center', flexWrap: vertical ? 'wrap' : 'nowrap', justifyContent: vertical ? 'center' : undefined }}>
       <div style={{ width: size, height: size, position: 'relative', flex: 'none' }}>
         <ResponsiveContainer>
           <PieChart>
-            <Pie data={data} dataKey="valeur" nameKey="nom" innerRadius="68%" outerRadius="100%" stroke="#182227" strokeWidth={2}
-              isAnimationActive={false} startAngle={90} endAngle={-270}>
+            <Pie data={data} dataKey="valeur" nameKey="nom" innerRadius="82%" outerRadius="100%" paddingAngle={data.length > 1 ? 2 : 0} cornerRadius={2} stroke="none"
+              {...anim()} startAngle={90} endAngle={-270}>
               {data.map((r) => <Cell key={r.nom} fill={colorOf(kind, r.nom)} />)}
             </Pie>
             <Tooltip content={<Tip rows={(p) => [{ value: fmtEur(p[0].value), name: `${p[0].name} · ${p[0].payload.part?.toLocaleString('fr-FR')} %` }]} />} />
@@ -132,7 +135,7 @@ export function CompareChart({ data, indexName, height = 240 }) {
     <>
       <div className="legend" style={{ marginBottom: 8 }}>
         <span><i style={{ background: ACCENT }} />Mon portefeuille</span>
-        {hasIdx && <span><i style={{ background: '#338ced' }} />{indexName || 'Indice'}</span>}
+        {hasIdx && <span><i style={{ background: BLEU }} />{indexName || 'Indice'}</span>}
         <span className="muted">les deux partent de 100</span>
       </div>
       <ResponsiveContainer width="100%" height={height}>
@@ -144,16 +147,16 @@ export function CompareChart({ data, indexName, height = 240 }) {
           <Tooltip cursor={{ stroke: TEXT2, strokeWidth: 1 }} content={<Tip rows={(p) => p.map((x) => ({
             color: x.stroke, value: fmtPct(x.value - 100), name: x.dataKey === 'moi' ? 'Mon portefeuille' : (indexName || 'Indice'),
           }))} />} />
-          <Line type="monotone" dataKey="moi" stroke={ACCENT} strokeWidth={2} dot={false} isAnimationActive={false} />
-          {hasIdx && <Line type="monotone" dataKey="indice" stroke="#338ced" strokeWidth={2} dot={false} isAnimationActive={false} />}
+          <Line type="monotone" dataKey="moi" stroke={ACCENT} strokeWidth={2} dot={false} {...anim()} />
+          {hasIdx && <Line type="monotone" dataKey="indice" stroke={BLEU} strokeWidth={2} dot={false} {...anim()} />}
         </LineChart>
       </ResponsiveContainer>
     </>
   )
 }
 
-export function MonthBars({ data, height = 200, color = ACCENT, faded = [] }) {
-  const all = [...(data || []).map((r) => ({ ...r, proj: false })), ...faded.map((r) => ({ ...r, proj: true }))]
+export function MonthBars({ data, height = 200, color = ACCENT, faded }) {
+  const all = useMemo(() => [...(data || []).map((r) => ({ ...r, proj: false })), ...(faded || []).map((r) => ({ ...r, proj: true }))], [data, faded])
   if (!all.some((r) => r.montant)) return <div className="muted small">Aucun montant sur la période.</div>
   return (
     <ResponsiveContainer width="100%" height={height}>
@@ -164,7 +167,7 @@ export function MonthBars({ data, height = 200, color = ACCENT, faded = [] }) {
         <Tooltip cursor={{ fill: 'rgba(255,255,255,0.04)' }} content={<Tip rows={(p) => [{
           value: fmtEur(p[0].value, 2), name: fmtMonth(p[0].payload.mois + '-01') + (p[0].payload.proj ? ' · projection' : ''),
         }]} />} />
-        <Bar dataKey="montant" radius={[4, 4, 0, 0]} isAnimationActive={false} maxBarSize={22}>
+        <Bar dataKey="montant" radius={[4, 4, 0, 0]} {...anim()} maxBarSize={22}>
           {all.map((r, i) => <Cell key={i} fill={color} fillOpacity={r.proj ? 0.35 : 1} />)}
         </Bar>
       </BarChart>
@@ -187,8 +190,8 @@ export function GoalChart({ history, projection, target, height = 220 }) {
     <>
       <div className="legend" style={{ marginBottom: 8 }}>
         <span><i style={{ background: ACCENT }} />Réel</span>
-        <span><i style={{ background: '#9887ef' }} />Si tu continues comme prévu</span>
-        {target != null && <span><i style={{ background: '#0aac23' }} />Cible</span>}
+        <span><i style={{ background: VIOLET }} />Si tu continues comme prévu</span>
+        {target != null && <span><i style={{ background: VERT }} />Cible</span>}
       </div>
       <ResponsiveContainer width="100%" height={height}>
         <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -196,13 +199,13 @@ export function GoalChart({ history, projection, target, height = 220 }) {
           <XAxis dataKey="x" type="number" scale="time" domain={[x0, x1]} ticks={ticks} tickFormatter={(ms) => fmtMonth(iso(ms))}
             tick={tick} axisLine={{ stroke: AXIS }} tickLine={false} />
           <YAxis orientation="right" tick={tick} tickFormatter={kEur} axisLine={false} tickLine={false} width={60} domain={[0, (m) => Math.max(m, (target || 0) * 1.05)]} />
-          {target != null && <ReferenceLine y={target} stroke="#0aac23" strokeDasharray="4 4" />}
+          {target != null && <ReferenceLine y={target} stroke={VERT} strokeDasharray="4 4" />}
           <Tooltip cursor={{ stroke: TEXT2, strokeWidth: 1 }} content={({ active, payload, label }) => (
             <Tip active={active} payload={payload} label={label != null ? iso(label) : null} rows={(p) => p.filter((x) => x.value != null).map((x) => ({
               color: x.stroke, value: fmtEur(x.value), name: x.dataKey === 'reel' ? 'Réel' : 'Projection',
             }))} />)} />
-          <Line type="monotone" dataKey="reel" stroke={ACCENT} strokeWidth={2} dot={false} connectNulls isAnimationActive={false} />
-          <Line type="monotone" dataKey="proj" stroke="#9887ef" strokeWidth={2} strokeDasharray="5 4" dot={false} connectNulls isAnimationActive={false} />
+          <Line type="monotone" dataKey="reel" stroke={ACCENT} strokeWidth={2} dot={false} connectNulls {...anim()} />
+          <Line type="monotone" dataKey="proj" stroke={VIOLET} strokeWidth={2} strokeDasharray="5 4" dot={false} connectNulls {...anim()} />
         </LineChart>
       </ResponsiveContainer>
     </>
@@ -216,7 +219,7 @@ export function FeesChart({ data, height = 220 }) {
     <>
       <div className="legend" style={{ marginBottom: 8 }}>
         <span><i style={{ background: ACCENT }} />Sans frais</span>
-        <span><i style={{ background: '#e76624' }} />Avec tes frais actuels</span>
+        <span><i style={{ background: ORANGE }} />Avec tes frais actuels</span>
       </div>
       <ResponsiveContainer width="100%" height={height}>
         <LineChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -228,8 +231,8 @@ export function FeesChart({ data, height = 220 }) {
               ...p.map((x) => ({ color: x.stroke, value: fmtEur(x.value), name: x.dataKey === 'sans_frais' ? 'Sans frais' : 'Avec tes frais' })),
               { value: fmtEur((p[0]?.payload.sans_frais || 0) - (p[0]?.payload.avec_frais || 0)), name: `de frais cumulés, dans ${p[0]?.payload.annee} ans` },
             ]} />)} />
-          <Line type="monotone" dataKey="sans_frais" stroke={ACCENT} strokeWidth={2} dot={false} isAnimationActive={false} />
-          <Line type="monotone" dataKey="avec_frais" stroke="#e76624" strokeWidth={2} dot={false} isAnimationActive={false} />
+          <Line type="monotone" dataKey="sans_frais" stroke={ACCENT} strokeWidth={2} dot={false} {...anim()} />
+          <Line type="monotone" dataKey="avec_frais" stroke={ORANGE} strokeWidth={2} dot={false} {...anim()} />
         </LineChart>
       </ResponsiveContainer>
     </>
@@ -255,9 +258,9 @@ export function TrendBars({ data, height = 220 }) {
   return (
     <>
       <div className="legend" style={{ marginBottom: 8 }}>
-        <span><i className="box" style={{ background: '#0aac23' }} />Revenus</span>
-        <span><i className="box" style={{ background: '#e76624' }} />Dépenses</span>
-        <span><i className="box" style={{ background: '#d28e05' }} />Épargne</span>
+        <span><i className="box" style={{ background: VERT }} />Revenus</span>
+        <span><i className="box" style={{ background: ORANGE }} />Dépenses</span>
+        <span><i className="box" style={{ background: JAUNE }} />Épargne</span>
       </div>
       <ResponsiveContainer width="100%" height={height}>
         <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barGap={2}>
@@ -268,9 +271,9 @@ export function TrendBars({ data, height = 220 }) {
             <Tip active={active} payload={payload} rows={(p) => [
               ...p.map((x) => ({ color: x.fill, value: fmtEur(x.value), name: { revenus: 'Revenus', depenses: 'Dépenses', epargne: 'Épargne' }[x.dataKey] })),
               { name: fmtMonth(p[0].payload.mois + '-01') }]} />)} />
-          <Bar dataKey="revenus" fill="#0aac23" radius={[4, 4, 0, 0]} maxBarSize={14} isAnimationActive={false} />
-          <Bar dataKey="depenses" fill="#e76624" radius={[4, 4, 0, 0]} maxBarSize={14} isAnimationActive={false} />
-          <Bar dataKey="epargne" fill="#d28e05" radius={[4, 4, 0, 0]} maxBarSize={14} isAnimationActive={false} />
+          <Bar dataKey="revenus" fill={VERT} radius={[4, 4, 0, 0]} maxBarSize={14} {...anim()} />
+          <Bar dataKey="depenses" fill={ORANGE} radius={[4, 4, 0, 0]} maxBarSize={14} {...anim()} />
+          <Bar dataKey="epargne" fill={JAUNE} radius={[4, 4, 0, 0]} maxBarSize={14} {...anim()} />
         </BarChart>
       </ResponsiveContainer>
     </>
@@ -279,7 +282,7 @@ export function TrendBars({ data, height = 220 }) {
 
 function SankeyNode({ x, y, width, height, payload, containerWidth }) {
   const name = payload.name
-  const color = name === 'Budget du mois' ? TEXT2 : payload.depth === 0 ? '#0aac23' : colorOf('budget', name)
+  const color = name === 'Budget du mois' ? TEXT2 : payload.depth === 0 ? VERT : colorOf('budget', name)
   const right = x + width + 6 < containerWidth - 80
   // sur téléphone, le nom et le montant passent sur deux lignes pour tenir entre deux colonnes
   const narrow = containerWidth < 560
@@ -325,8 +328,9 @@ function SankeyInner({ data, width = 800, height = 340 }) {
 }
 
 export function FanChart({ data, target, height = 260 }) {
-  if (!data?.length) return null
-  const rows = data.map((d) => ({ ...d, band: [d.p10, d.p90] }))
+  const cle = JSON.stringify(data)
+  const rows = useMemo(() => (data || []).map((d) => ({ ...d, band: [d.p10, d.p90] })), [cle])
+  if (!rows.length) return null
   // échelle centrée sur la cible et le scénario médian : le haut de l'éventail peut sortir du cadre
   const maxMed = Math.max(...rows.map((r) => r.p50 || 0))
   const haut = Math.max(maxMed * 1.35, (target || 0) * 1.2, 100)
@@ -338,9 +342,9 @@ export function FanChart({ data, target, height = 260 }) {
     <>
       <div className="legend" style={{ marginBottom: 8 }}>
         <span><i style={{ background: ACCENT }} />Au milieu</span>
-        <span><i className="box" style={{ background: 'rgba(217,174,63,0.3)' }} />8 cas sur 10</span>
+        <span><i className="box" style={{ background: 'rgba(241,192,134,0.3)' }} />8 cas sur 10</span>
         {rows[0].verse != null && <span><i style={{ background: TEXT2 }} />Argent mis de côté, sans gain</span>}
-        {target != null && <span><i style={{ background: '#0aac23' }} />Cible</span>}
+        {target != null && <span><i style={{ background: VERT }} />Cible</span>}
         <span className="muted">en euros d'aujourd'hui</span>
       </div>
       <ResponsiveContainer width="100%" height={height}>
@@ -348,7 +352,7 @@ export function FanChart({ data, target, height = 260 }) {
           <CartesianGrid vertical={false} stroke={GRID} />
           <XAxis dataKey="annee" ticks={ticks} tickFormatter={(y) => (y ? `+${y} ans` : 'Auj.')} tick={tick} axisLine={{ stroke: AXIS }} tickLine={false} />
           <YAxis orientation="right" tick={tick} tickFormatter={kEur} axisLine={false} tickLine={false} width={64} domain={[0, top]} allowDataOverflow />
-          {target != null && <ReferenceLine y={target} stroke="#0aac23" strokeDasharray="4 4" />}
+          {target != null && <ReferenceLine y={target} stroke={VERT} strokeDasharray="4 4" />}
           <Tooltip cursor={{ stroke: TEXT2, strokeWidth: 1 }} content={({ active, payload }) => active && payload?.length ? (
             <div className="tooltip">
               <div><span className="v num">{fmtEur(payload[0].payload.p50)}</span> <span className="muted">au milieu</span></div>
@@ -356,9 +360,9 @@ export function FanChart({ data, target, height = 260 }) {
               {payload[0].payload.verse != null && <div className="small muted">dont {fmtEur(payload[0].payload.verse)} mis de côté</div>}
               <div className="small muted">dans {payload[0].payload.annee} ans</div>
             </div>) : null} />
-          <Area dataKey="band" stroke="none" fill={ACCENT} fillOpacity={0.18} isAnimationActive={false} />
-          {rows[0].verse != null && <Line dataKey="verse" stroke={TEXT2} strokeWidth={1.5} strokeDasharray="4 4" dot={false} isAnimationActive={false} />}
-          <Line dataKey="p50" stroke={ACCENT} strokeWidth={2} dot={false} isAnimationActive={false} />
+          <Area dataKey="band" stroke="none" fill={ACCENT} fillOpacity={0.18} {...anim(300)} />
+          {rows[0].verse != null && <Line dataKey="verse" stroke={TEXT2} strokeWidth={1.5} strokeDasharray="4 4" dot={false} {...anim(300)} />}
+          <Line dataKey="p50" stroke={ACCENT} strokeWidth={2} dot={false} {...anim(300)} />
         </ComposedChart>
       </ResponsiveContainer>
     </>
@@ -379,8 +383,8 @@ export function PriceChart({ data, ops = [], height = 260 }) {
       <div className="legend" style={{ marginBottom: 8 }}>
         <span><i style={{ background: ACCENT }} />Cours</span>
         {hasPru && <span><i style={{ background: TEXT2 }} />Prix de revient moyen</span>}
-        {dots.some((o) => o.type === 'achat') && <span><i className="box" style={{ background: '#5bc27a', borderRadius: '50%' }} />Achat</span>}
-        {dots.some((o) => o.type === 'vente') && <span><i className="box" style={{ background: '#f07c74', borderRadius: '50%' }} />Vente</span>}
+        {dots.some((o) => o.type === 'achat') && <span><i className="box" style={{ background: UP, borderRadius: '50%' }} />Achat</span>}
+        {dots.some((o) => o.type === 'vente') && <span><i className="box" style={{ background: DOWN, borderRadius: '50%' }} />Vente</span>}
       </div>
       <ResponsiveContainer width="100%" height={height}>
         <ComposedChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
@@ -390,9 +394,9 @@ export function PriceChart({ data, ops = [], height = 260 }) {
           <Tooltip cursor={{ stroke: TEXT2, strokeWidth: 1 }} content={<Tip rows={(p) => p.filter((x) => x.value != null).map((x) => ({
             color: x.stroke, value: fmtEur(x.value, 2), name: x.dataKey === 'cours' ? 'cours' : 'prix de revient moyen',
           }))} />} />
-          {hasPru && <Line type="stepAfter" dataKey="pru" stroke={TEXT2} strokeWidth={1.5} strokeDasharray="5 4" dot={false} connectNulls={false} isAnimationActive={false} />}
-          <Line type="monotone" dataKey="cours" stroke={ACCENT} strokeWidth={2} dot={false} isAnimationActive={false} />
-          {dots.map((o, i) => <ReferenceDot key={i} x={o.x} y={o.prix_unitaire} r={5} fill={o.type === 'achat' ? '#5bc27a' : '#f07c74'} stroke="#10171b" strokeWidth={2} ifOverflow="extendDomain" />)}
+          {hasPru && <Line type="stepAfter" dataKey="pru" stroke={TEXT2} strokeWidth={1.5} strokeDasharray="5 4" dot={false} connectNulls={false} {...anim()} />}
+          <Line type="monotone" dataKey="cours" stroke={ACCENT} strokeWidth={2} dot={false} {...anim()} />
+          {dots.map((o, i) => <ReferenceDot key={i} x={o.x} y={o.prix_unitaire} r={5} fill={o.type === 'achat' ? UP : DOWN} stroke={FOND} strokeWidth={2} ifOverflow="extendDomain" />)}
         </ComposedChart>
       </ResponsiveContainer>
     </>

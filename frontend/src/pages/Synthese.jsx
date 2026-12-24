@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useApi, useApp, fmtEur, fmtSigned, fmtPct, fmtDate, periodLong, colorOf, tone } from '../lib.js'
-import { PeriodChips, Empty, ErrorBox, Ticks, Skeleton } from '../components/ui.jsx'
+import { PeriodChips, Menu, Montant, CatIcon, Empty, ErrorBox, Ticks, Skeleton } from '../components/ui.jsx'
 import { EvolutionChart, Sparkline } from '../components/charts.jsx'
 
 const VIEWS = { net: 'Patrimoine net', brut: 'Patrimoine brut', financier: 'Patrimoine financier' }
@@ -17,7 +17,9 @@ export default function Synthese() {
   const o = d.origine
   const parts = [
     [o.epargne >= 0 ? 'Argent mis de côté' : 'Dépensé sur tes comptes', o.epargne],
-    o.bourse != null && [o.bourse >= 0 ? 'Gagné en Bourse' : 'Perdu en Bourse', o.bourse],
+    // le total depuis l'ouverture d'abord ; la part de la période reste visible, pour que la hausse s'explique
+    o.bourse_total != null && [`${o.bourse_total >= 0 ? 'Gagné' : 'Perdu'} en Bourse depuis le début`, o.bourse_total,
+      `${fmtSigned(o.bourse)} ${d.performance.debut > d.debut || period === 'TOUT' ? `depuis le ${fmtDate(d.performance.debut)}` : periodLong(period)}`],
     o.credit != null && [o.credit >= 0 ? 'Crédit remboursé' : 'Crédit ajouté', o.credit],
   ].filter(Boolean)
   const cats = [...d.categories].sort((a, b) => a.passif - b.passif || b.valeur - a.valeur)
@@ -26,12 +28,10 @@ export default function Synthese() {
   return (
     <div className={'home' + (loading ? ' loading' : '')}>
       <section className="home-main" aria-label={VIEWS[view]}>
-        <select className="view-select" value={view} onChange={(e) => setView(e.target.value)} aria-label="Vue du patrimoine">
-          {Object.entries(VIEWS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-        </select>
-        <h1 className="big num">{fmtEur(d.total)}</h1>
+        <Menu options={VIEWS} value={view} onChange={setView} label="Vue du patrimoine" />
+        <Montant as="h1" id="patrimoine" className="big num" value={d.total} />
         <div className="change"><strong className={'num ' + tone(v)}>{fmtSigned(v)}</strong> {depuis}</div>
-        <dl className="origin">{parts.map(([l, x]) => <div key={l}><dt>{l}</dt><dd className="num">{fmtSigned(x)}</dd></div>)}</dl>
+        <dl className="origin">{parts.map(([l, x, note]) => <div key={l}><dt>{l}</dt><dd className="num">{fmtSigned(x)}{note && <small>{note}</small>}</dd></div>)}</dl>
         <div className="bleed"><EvolutionChart data={d.serie} height={280} inside label={VIEWS[view]} /></div>
         <PeriodChips />
         {d.reprises?.map((r) => <p key={r.nom} className="muted small">{r.nom} : je ne connais pas sa valeur avant le {fmtDate(r.date)}. La courbe reprend celle de ce jour-là.</p>)}
@@ -46,7 +46,7 @@ export default function Synthese() {
         </div>
         {cats.map((x) => (
           <Link key={x.categorie} to="/patrimoine" className="money-row">
-            <i style={{ background: colorOf('categorie', x.categorie) }} />
+            <CatIcon categorie={x.categorie} color={colorOf('categorie', x.categorie)} />
             <span className="grow"><b>{NOMS[x.categorie] || x.categorie}</b><small>{x.comptes} compte{x.comptes > 1 ? 's' : ''}{!x.passif && x.valeur > 0 ? `, ${Math.round(x.valeur / total * 100)} % de tes avoirs` : ''}</small></span>
             <span className="spark"><Sparkline data={x.serie} plain /></span>
             <span className="amount num"><b>{fmtEur(x.valeur)}</b><small>{fmtSigned(x.variation)}</small></span>
@@ -57,7 +57,7 @@ export default function Synthese() {
         <Retenir c={c} d={d} period={period} depuis={depuis} />
         {c && !c.vide && <Link to="/budget" className="card tap">
           <h2>Fin de mois estimée</h2>
-          <div className="mid num">{fmtEur(c.solde_fin_mois)}</div>
+          <Montant as="div" id="fin-mois" className="mid num" value={c.solde_fin_mois} />
           <small>sur tes comptes courants, d'après tes habitudes</small>
         </Link>}
         {c?.a_venir?.length > 0 && <section className="card">

@@ -1,4 +1,4 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useId, useState } from 'react'
 import { api, useApi, useApp, fmtEur, fmtMonth } from '../lib.js'
 import { ErrorBox } from './ui.jsx'
 
@@ -65,50 +65,81 @@ export default function PrevuReel({ mois, nu = false }) {
           </tbody>
         </table>
       </div>
+      {edit && <NouveauPoste run={run} />}
       {edit && <p className="small muted" style={{ marginBottom: 0 }}>Remplacer par un autre fichier : <input type="file" accept=".json" aria-label="Autre fichier budget.json" onChange={load} /></p>}
     </Boite>
   )
 }
 
-// Morceau de libellé réutilisable : la plus longue suite de mots sans chiffre ni préfixe bancaire
-export function motCle(lib) {
-  const segs = lib.toLowerCase().split(/[0-9/.:*#-]+/).map((s) => s.trim().replace(/^((prlv|prelevement|sepa|cb|carte|vir|virement|paiement|inst|du|le|de)\s+)+/, '').trim())
-  return segs.sort((a, b) => b.length - a.length)[0] || lib.toLowerCase()
+function NouveauPoste({ run }) {
+  const [f, setF] = useState({ categorie: '', poste: '' })
+  const champ = (k, l) => <label>{l}<input className="input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>
+  return (
+    <form style={{ margin: '14px 0' }} onSubmit={(e) => { e.preventDefault(); run(() => post('/api/budget/poste/nouveau', f)) }}>
+      <b>Ajouter un poste</b>
+      <div className="champs" style={{ margin: '8px 0' }}>{champ('categorie', 'Catégorie, ancienne ou nouvelle')}{champ('poste', 'Nom du poste')}</div>
+      <button className="btn" disabled={!f.categorie.trim() || !f.poste.trim()}>Ajouter le poste</button>
+    </form>
+  )
 }
 
+// Morceau de libellé réutilisable : la plus longue suite de mots sans chiffre ni préfixe bancaire
+export function motCle(lib) {
+  const low = lib.toLowerCase().trim()
+  if (low.startsWith('ret dab')) return 'ret dab' // sinon le mot-clé serait la ville du distributeur
+  const segs = low.split(/[0-9/.:*#-]+/).map((s) => s.trim().replace(/^((prlv|prelevement|sepa|cb|carte|vir|virement|paiement|inst|du|le|de)\s+)+/, '').trim())
+  const m = segs.sort((a, b) => b.length - a.length)[0] || ''
+  return m.length < 3 ? low : m
+}
+// une personne ou un retrait : chaque paiement a sa raison, on ne classe pas les autres d'office
+const unique = (t) => t.montant < 0 && /^(vir|vers |to |wero|ret dab|leboncoin|carte \S+ leboncoin)/i.test(t.libelle)
+
 let postesCache = null
-export function Classer({ t }) {
+// `t` : un paiement, ou un groupe du même marchand (`nb` fois). `fait` est appelé une fois le classement enregistré.
+export function Classer({ t, fait }) {
   const { bump } = useApp()
+  const id = useId()
   const [open, setOpen] = useState(false)
-  const [mot, setMot] = useState(() => motCle(t.libelle))
+  const [mot, setMot] = useState('')
+  const [seul, setSeul] = useState(false)
   const [cible, setCible] = useState('')
   const [postes, setPostes] = useState(postesCache || [])
   const [err, setErr] = useState(null)
+  const [envoi, setEnvoi] = useState(false)
+  const date = t.date || (t.nb === 1 ? t.dernier : null)
   const start = async () => {
-    setOpen(true); setErr(null)
+    setOpen(true); setErr(null); setCible(''); setMot(motCle(t.libelle)); setSeul(!!date && unique(t))
     try {
       const d = await api('/api/budget/prevu')
-      if (!d.existe) throw new Error('Charge d\'abord ton fichier budget.json, plus haut sur cette page.')
+      if (!d.existe) throw new Error('Charge d\'abord ton fichier budget.json, dans « Prévu et réel » en bas de la page Budget.')
       postesCache = d.groupes.filter((g) => g.categorie !== 'À classer').flatMap((g) => g.postes)
       setPostes(postesCache)
     } catch (e) { setErr(e) }
   }
   const save = async () => {
-    setErr(null)
+    setErr(null); setEnvoi(true)
     const [categorie, poste] = JSON.parse(cible)
-    try { await post('/api/budget/regle', { mot, categorie, poste }); setOpen(false); bump() } catch (e) { setErr(e) }
+    try {
+      await post('/api/budget/regle', { mot, categorie, poste, seul, mouvement: date ? { date, libelle: t.libelle, montant: t.montant } : null })
+      setOpen(false)
+      if (fait) fait(`${t.nom} : classé dans ${poste}`)
+      else bump()
+    } catch (e) { setErr(e) } finally { setEnvoi(false) }
   }
   if (!open) return <button className="class-btn" onClick={start}>{t.categorie === 'À catégoriser' ? 'Classer' : 'Changer'}</button>
+  const groupes = [...new Set(postes.map((p) => p.categorie))]
   return (
-    <div className="row" style={{ flexWrap: 'wrap', marginTop: 6 }}>
-      <input className="input" style={{ width: 180 }} aria-label="Mot-clé du libellé" value={mot} onChange={(e) => setMot(e.target.value)} />
-      <select className="select" aria-label="Poste" value={cible} onChange={(e) => setCible(e.target.value)} style={{ maxWidth: 220 }}>
-        <option value="">Choisir le poste…</option>
-        {postes.map((p) => <option key={p.categorie + p.poste} value={JSON.stringify([p.categorie, p.poste])}>{p.categorie} : {p.poste}</option>)}
-        <option value={JSON.stringify(['Virement interne', 'Virement interne'])}>Virement entre mes comptes</option>
-      </select>
-      <button className="btn primary" disabled={!cible} onClick={save}>Classer tous les mouvements semblables</button>
-      <button className="btn" onClick={() => setOpen(false)}>Annuler</button>
+    <div className="classer">
+      <label>Poste
+        <select className="select" value={cible} onChange={(e) => setCible(e.target.value)}>
+          <option value="">Choisir le poste…</option>
+          {groupes.map((g) => <optgroup key={g} label={g}>{postes.filter((p) => p.categorie === g).map((p) => <option key={p.poste} value={JSON.stringify([g, p.poste])}>{p.poste}</option>)}</optgroup>)}
+          <optgroup label="Ni dépense ni revenu"><option value={JSON.stringify(['Virement interne', 'Virement interne'])}>Virement entre mes comptes</option></optgroup>
+        </select></label>
+      {date && <label className="radio"><input type="radio" name={id} checked={seul} onChange={() => setSeul(true)} />Seulement ce paiement</label>}
+      {date && <label className="radio"><input type="radio" name={id} checked={!seul} onChange={() => setSeul(false)} />Tous ceux qui contiennent un mot-clé</label>}
+      {!seul && <label>Mot-clé du libellé<input className="input" value={mot} onChange={(e) => setMot(e.target.value)} /></label>}
+      <div className="row"><button className="btn primary" disabled={!cible || envoi} onClick={save}>Classer</button><button className="btn" onClick={() => setOpen(false)}>Annuler</button></div>
       <ErrorBox error={err} />
     </div>
   )

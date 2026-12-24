@@ -84,3 +84,118 @@ def test_transfer_sent_from_the_bank_app_to_own_account():
     assert r.own_transfer("VIR Virement depuis BoursoBank DUPONT GUILLAUME Réf : SCT12", me) == "Virement interne"
     assert r.own_transfer("VIR Virement depuis BoursoBank MARTIN LEA Réf : SCT12", me) is None
     assert r.own_transfer("VIR Virement depuis BoursoBank DUPONT JEROME Réf : SCT12", me) is None
+
+
+def _engine(rows, today="2026-11-20"):
+    from app.engine import Engine
+    e = Engine.__new__(Engine)
+    e.t, e.today, e.owner, e.accounts = {"mouvements": pd.DataFrame(rows)}, pd.Timestamp(today), frozenset({"dupont", "guillaume"}), {}
+    return e
+
+
+def test_every_linked_account_is_scanned():
+    rows = []
+    for m in ("2026-08", "2026-09", "2026-10", "2026-11"):
+        rows += [{"date": f"{m}-05", "id_compte": "A", "libelle": "CARTE SPOTIFY P1", "montant": -7.0},
+                 {"date": f"{m}-15", "id_compte": "B", "libelle": "Spotify", "montant": -12.0},
+                 {"date": f"{m}-08", "id_compte": "B", "libelle": "Netflix", "montant": -14.0}]
+    c = _engine(rows).subscription_calendar()
+    assert sorted((s["nom"], s["id_compte"], s["montant"]) for s in c["series"]) == [("Netflix", "B", 14), ("Spotify", "A", 7), ("Spotify", "B", 12)]
+    assert c["par_mois"] == 33 and [x["id"] for x in c["comptes"]] == ["A", "B"]
+
+
+def test_subscription_moved_to_another_account_is_one_line():
+    rows = [{"date": f"2026-{m:02d}-05", "id_compte": "A" if m < 10 else "B", "libelle": "Netflix", "montant": -14.0} for m in (8, 9, 10, 11)]
+    assert [(s["nom"], s["nb"]) for s in _engine(rows).recurring()] == [("Netflix", 4)]
+
+
+def test_top_ups_are_not_counted_twice():
+    rows = [{"date": "2026-11-02", "id_compte": "CMB", "libelle": "vers REVOLUT PERSO de DUPONT GUILLAUME", "montant": -50.0},
+            {"date": "2026-11-03", "id_compte": "REV", "libelle": "Payment from Dupont Guillaume", "montant": 50.0},
+            {"date": "2026-11-06", "id_compte": "CMB", "libelle": "CARTE 06/11 REVOLUT 1234 DUBLIN", "montant": -30.0},
+            {"date": "2026-11-06", "id_compte": "REV", "libelle": "Top-up by *1234", "montant": 30.0},
+            {"date": "2026-11-07", "id_compte": "REV", "libelle": "Boulangerie", "montant": -12.0},
+            {"date": "2026-11-08", "id_compte": "CMB", "libelle": "VIR MARTIN LEA", "montant": 12.0}]
+    b = _engine(rows).budget("2026-11")
+    assert b["depenses"] == 12 and b["revenus"] == 12 and b["epargne"] == 0
+
+
+def test_revolut_labels():
+    f = lambda s: r.own_transfer(s, ME)  # noqa: E731
+    assert f("de DUPONT GUILLAUME Payment from Dupont Guillaume") == "Virement interne"
+    assert f("de DUPONT GUILLAUME - Vacances Payment from Dupont Guillaume") == "Virement interne"
+    assert f("ABC123 OBA topup from DUPONT GUILLAUME") == "Virement interne"
+    assert f("Apple Pay Top-Up by *1234") == "Virement interne"
+    assert f("Balance migration to another region or legal entity") == "Virement interne"
+    assert f("cadeau Payment from Martin Lea") is None and f("From LEA MARTIN") is None
+    assert r.nice("apple.com/bill") == "Apple" and r.nice("03-11-2026 / 30-11-2026 Basic Fit France") == "Basic-Fit"
+
+
+def test_gym_paid_every_four_weeks():
+    ds = ["2026-10-05", "2026-11-02", "2026-11-30"]
+    s = r.detect(frame([(d, "03-11-2026 / 30-11-2026 Basic Fit France", -30.0, "Loisirs", "depense") for d in ds]), T)[0]
+    assert s["prochain"] == pd.Timestamp("2026-12-28") and not s["retard"]
+    assert s["par_an"] == 390 and s["par_mois"] == 32.5
+    assert [e["date"].strftime("%m-%d") for e in r.month_events([s], "2027-01", T)] == ["01-25"]
+
+
+def test_two_apple_subscriptions_stay_apart():
+    rows = [{"date": f"2026-{m:02d}-08", "id_compte": "A", "libelle": "apple.com/bill", "montant": -22.0} for m in (8, 9, 10, 11)]
+    rows += [{"date": f"2026-{m:02d}-15", "id_compte": "A", "libelle": "apple.com/bill", "montant": -2.99} for m in (8, 9, 10, 11)]
+    e = _engine(rows)
+    e.noms = {"apple com bill 22.00": "Claude"}
+    assert sorted((s["nom"], s["montant"], s["nb"]) for s in e.recurring()) == [("Apple", 2.99, 4), ("Claude", 22, 4)]
+
+
+def test_yearly_service_paid_once_is_shown_but_not_counted():
+    rows = [{"date": "2026-04-25", "id_compte": "A", "libelle": "CARTE 25/04 AMAZON PRIME FR PAYLI1/", "montant": -30.0},
+            {"date": "2026-10-24", "id_compte": "A", "libelle": "Playstation", "montant": -9.99},
+            {"date": "2026-10-25", "id_compte": "A", "libelle": "Boulangerie", "montant": -9.0}]
+    c = _engine(rows).subscription_calendar()
+    assert [(x["nom"], x["montant"], x["si_annuel"]) for x in c["vus_une_fois"]] == [("Amazon Prime", 30, "2027-04-25")] and c["par_mois"] == 0
+
+
+def test_salary_words_in_another_order():
+    rows = [("2026-10-29", "VIR SOCIETE X SALAIRES ABC 10/26 1"), ("2026-11-27", "VIR SOCIETE X SALAIRES ABC 11/2026 2"),
+            ("2026-09-30", "VIR SOCIETE X ABC SALAIRES 09/26 3"), ("2026-12-23", "VIR SOCIETE X ABC SALAIRES 12/26 4")]
+    s = r.detect(frame([(d, x, 2000.0, "Revenus", "revenu") for d, x in rows]), T)
+    assert len(s) == 1 and s[0]["nom"] == "Salaire" and s[0]["prochain"] > pd.Timestamp("2027-01-15")
+
+
+def test_own_transfer_beats_a_keyword_rule_when_both_sides_are_seen():
+    rows = [{"date": "2026-11-06", "id_compte": "CMB", "libelle": "VIR INST vers REVOLUT PERSO de DUPONT GUILLAUME - Airbnb", "montant": -750.0},
+            {"date": "2026-11-05", "id_compte": "REV", "libelle": "de DUPONT GUILLAUME - Airbnb Payment from Dupont Guillaume", "montant": 750.0},
+            {"date": "2026-11-08", "id_compte": "REV", "libelle": "Airbnb * ABC", "montant": -700.0}]
+    e = _engine(rows)
+    e.t["regles"] = pd.DataFrame([{"mot_cle": "airbnb", "categorie": "Vacances"}])
+    b = e.budget("2026-11")
+    assert b["depenses"] == 700 and b["revenus"] == 0
+
+
+def test_service_declared_yearly_counts_per_month():
+    e = _engine([{"date": "2026-04-25", "id_compte": "A", "libelle": "CARTE 25/04 AMAZON PRIME FR PAYLI1/", "montant": -30.0}])
+    e.annuels = frozenset({"amazon prime"})
+    c = e.subscription_calendar("2027-04")
+    assert c["vus_une_fois"] == [] and c["par_mois"] == 2.5 and c["par_an"] == 30
+    assert c["series"][0]["frequence"] == "annuel" and c["evenements"][0]["date"] == "2027-04-25"
+
+
+def test_purchase_of_the_same_amount_is_not_a_transfer():
+    rows = [{"date": "2026-11-05", "id_compte": "CMB", "libelle": "CARTE 04/11 RESTAURANT ENTRE X", "montant": -50.0},
+            {"date": "2026-10-31", "id_compte": "CMB", "libelle": "vers REVOLUT PERSO de DUPONT GUILLAUME", "montant": -50.0},
+            {"date": "2026-11-03", "id_compte": "REV", "libelle": "de DUPONT GUILLAUME Payment from Dupont Guillaume", "montant": 50.0}]
+    e = _engine(rows)
+    e.t["regles"] = pd.DataFrame([{"mot_cle": "restaurant entre", "categorie": "Charges", "sous_categorie": "Courses"}])
+    assert e.budget("2026-11")["depenses"] == 50 and e.budget("2026-10")["depenses"] == 0
+
+
+def test_project_followed_since_the_first_payment():
+    e = _engine([{"date": "2026-10-26", "id_compte": "A", "libelle": "RET DAB VILLE", "montant": -500.0},
+                 {"date": "2026-11-02", "id_compte": "A", "libelle": "VIR INST vers PAUL", "montant": -100.0},
+                 {"date": "2026-11-20", "id_compte": "A", "libelle": "VIR INST vers PAUL", "montant": -10.0}])
+    e.exceptions = {("2026-10-26", "RET DAB VILLE", -500.0): ("4L", "4L"), ("2026-11-02", "VIR INST vers PAUL", -100.0): ("4L", "4L")}
+    e.suivis = [{"categorie": "4L", "poste": "4L", "budget": 1000.0, "hors_comptes": 175.0}]
+    b = e.budget("2026-11")
+    s = b["suivis"][0]
+    assert (s["paye"], s["reste"], s["depuis"], len(s["paiements"])) == (775, 225, "2026-10-26", 2)
+    assert {c["nom"]: c["valeur"] for c in b["categories"]} == {"4L": 100, "À catégoriser": 10}

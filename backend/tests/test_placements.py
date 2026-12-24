@@ -85,3 +85,20 @@ def test_same_gain_on_every_screen(period, taken):
     assert g == e.summary("net", period)["origine"]["bourse"] == e.account_detail("PEA", period)["plus_value"]
     if period == "TOUT":
         assert g == pytest.approx(29 if taken else 41)   # repris le 02/01 à 92 €, ou acheté 80 €
+
+
+@pytest.mark.parametrize("period", ["7J", "YTD", "TOUT"])
+@pytest.mark.parametrize("taken", [None, D(2026, 1, 20)])
+def test_home_shows_the_gain_since_the_start(period, taken):
+    """Le total en Bourse de l'accueil est celui de Placements, quelle que soit la période et même si le compte est repris en route."""
+    days = pd.date_range("2026-01-01", "2026-01-31")
+    px = pd.DataFrame({"ticker": "T.PA", "date": days, "close_eur": [90.0 + d.day for d in days]})
+    t = tables(comptes=[{**COMPTES[0], "reprise_au": taken}],
+               supports=[{"isin": "A", "nom": "Titre", "ticker": "T.PA", "classe": "action", "cours_auto": "oui"}],
+               operations=[{"date": D(2026, 1, 2), "id_compte": "PEA", "type": "dépôt", "montant": 100},
+                           {"date": D(2026, 1, 2), "id_compte": "PEA", "type": "achat", "isin": "A", "quantite": 1, "prix_unitaire": 80, "montant": 80}])
+    e = Engine(t, px, today=D(2026, 1, 31))
+    o = e.summary("net", period)["origine"]
+    assert o["bourse_total"] == e.holdings(period)["gain"]
+    if taken is None:
+        assert o["bourse_total"] == pytest.approx(41)

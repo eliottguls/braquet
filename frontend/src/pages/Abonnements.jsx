@@ -6,7 +6,7 @@ import { BudgetTabs } from './Budget.jsx'
 
 const JOURS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.']
 const TYPES = { abonnement: 'Abonnements', virement: 'Virements vers tes comptes', revenu: 'Revenus réguliers' }
-const COUL = { abonnement: 'var(--accent)', virement: '#5b9dd9', revenu: 'var(--up)' }
+const COUL = { abonnement: 'var(--accent)', virement: '#7f9bfa', revenu: 'var(--up)' }
 const shift = (m, n) => { const [y, k] = m.split('-').map(Number); const t = y * 12 + k - 1 + n; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}` }
 
 export default function Abonnements() {
@@ -20,6 +20,10 @@ export default function Abonnements() {
   const ignorer = async (cle, oui) => {
     setErr(null)
     try { await api('/api/abonnements/ignorer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cle, ignorer: oui }) }); reload(); bump() } catch (e) { setErr(e) }
+  }
+  const annuel = async (cle, oui) => {
+    setErr(null)
+    try { await api('/api/abonnements/annuel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cle, annuel: oui }) }); reload(); bump() } catch (e) { setErr(e) }
   }
   const nommer = async (cle, nom) => {
     setErr(null)
@@ -37,6 +41,7 @@ export default function Abonnements() {
             <div className="kpi"><div className="muted small">Encore à prélever</div><div className="v num">{fmtEur(d.reste_a_prelever, 2)}</div><div className="muted small">en {fmtDate(d.mois + '-01', { month: 'long', year: 'numeric' })}</div></div>
           </div>
         </section>
+        {d.banques_vides?.map((b) => <div key={b} className="alert">{b} est reliée mais n'a transmis aucun compte : ses abonnements manquent ici. <Link to="/banque">Voir comment la relier</Link></div>)}
         <Calendrier d={d} go={go} jour={jour} setJour={setJour} />
         {Object.entries(TYPES).map(([t, titre]) => {
           const rows = d.series.filter((s) => s.type === t)
@@ -46,20 +51,38 @@ export default function Abonnements() {
             <section key={t} className="card">
               <h2>{titre}</h2>
               {rows.map((s) => (
-                <div key={s.cle + s.sens} className="sub-row">
+                <div key={s.cle + s.sens + s.id_compte} className="sub-row">
                   <i style={{ background: t === 'abonnement' ? colorOf('budget', s.categorie) : COUL[t] }} />
                   <div className="sub-main"><Nom s={s} save={nommer} />
-                    <div className="muted small">{s.retard ? 'Attendu, pas encore passé' : `Prochain le ${fmtDate(s.prochain)}`}, {s.nb} paiements depuis le {fmtDate(s.depuis)}</div>
+                    <div className="muted small">{s.retard ? 'Attendu, pas encore passé' : `Prochain le ${fmtDate(s.prochain)}`}, {s.nb > 1 ? `${s.nb} paiements depuis` : 'payé'} le {fmtDate(s.depuis)}{d.comptes?.length > 1 && `, ${s.compte}`}</div>
+                    {s.declare && !DEMO && <button className="class-btn" onClick={() => annuel(s.cle, false)}>Pas annuel</button>}
                     {s.hausse && <div className="small" style={{ color: 'var(--warning)' }}>A augmenté de {fmtEur(s.hausse, 2)}</div>}</div>
-                  <div className="sub-amount"><div className="num" style={{ fontWeight: 650 }}>{fmtEur(s.montant, 2)}</div><div className="muted small">{s.frequence === 'annuel' ? 'par an' : `${fmtEur(s.par_an)} par an`}</div></div>
+                  <div className="sub-amount"><div className="num" style={{ fontWeight: 650 }}>{fmtEur(s.montant, 2)}</div><div className="muted small">{s.frequence === 'annuel' ? 'par an' : `${fmtEur(s.par_an)} par an`}</div>{s.frequence === 'annuel' && <div className="muted small">{fmtEur(s.par_mois, 2)} par mois</div>}</div>
                   {!DEMO && <button className="class-btn" onClick={() => ignorer(s.cle, true)} aria-label={`Retirer ${s.nom} de la liste`}>Retirer</button>}
                 </div>))}
             </section>)
         })}
+        {d.vus_une_fois?.length > 0 && (
+          <section className="card"><h2>Payés une seule fois</h2>
+            <p className="muted small" style={{ marginTop: 0 }}>Annuels ou arrêtés : un seul paiement ne suffit pas pour le savoir. Ils ne comptent pas dans le total.</p>
+            {d.vus_une_fois.map((s) => (
+              <div key={s.cle} className="sub-row">
+                <i style={{ background: 'var(--text-2)' }} />
+                <div className="sub-main"><b>{s.nom}</b>
+                  <div className="muted small">Payé le {fmtDate(s.date)}, {s.compte}. Si c'est annuel : prochain vers le {fmtDate(s.si_annuel)}</div>
+                  {!DEMO && <button className="class-btn" onClick={() => annuel(s.cle, true)} aria-label={`Compter ${s.nom} comme abonnement annuel`}>C'est annuel</button>}</div>
+                <div className="sub-amount"><div className="num" style={{ fontWeight: 650 }}>{fmtEur(s.montant, 2)}</div></div>
+                {!DEMO && <button className="class-btn" onClick={() => ignorer(s.cle, true)} aria-label={`Retirer ${s.nom} de la liste`}>Retirer</button>}
+              </div>))}
+          </section>)}
         {d.ignores?.length > 0 && !DEMO && (
           <section className="card"><h2>Retirés de la liste</h2>
             <div className="row">{d.ignores.map((k) => <button key={k} className="chip" onClick={() => ignorer(k, false)}>Remettre {k}</button>)}</div>
           </section>)}
+        {d.comptes?.length > 0 && <section className="card"><h2>Comptes regardés</h2>
+          {d.comptes.map((c) => <div key={c.id} className="row small" style={{ justifyContent: 'space-between', padding: '4px 0' }}>
+            <b>{c.nom}</b><span className="muted">{c.operations ? `${c.operations} opération${c.operations > 1 ? 's' : ''} depuis le ${fmtDate(c.depuis)}` : 'aucune opération reçue'}</span></div>)}
+        </section>}
         <p className="muted small">Repérés dans tes comptes reliés : même libellé, montant proche, tous les mois ou tous les ans. Les dates à venir sont estimées. <Link to="/banque">Relier un autre compte</Link></p>
       </div>}
     </>

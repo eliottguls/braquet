@@ -59,3 +59,35 @@ def test_obvious_rules_never_beat_the_users():
            "regles": [{"mot": "monoprix", "categorie": "Loisirs", "poste": "Vélo"}]}
     rows = {r["mot_cle"]: r["sous_categorie"] for r in bp.rule_rows(cfg)}
     assert rows["monoprix"] == "Vélo" and rows["klikego"] == "Vélo" and "crous" not in rows
+
+
+def test_keyword_starts_a_word():
+    assert bp.contient("station", "CARTE 11/11 STATION U") and not bp.contient("station", "Playstation")
+    assert bp.contient("leclerc", "E.LECLERC") and bp.contient("esso ", "CARTE ESSO") and bp.contient("a b", "x A   B")
+
+
+def _cfg(**k):
+    return {"postes": [{"categorie": "Charges", "poste": "Courses"}, {"categorie": "4L", "poste": "4L"}], "regles": [], "exceptions": [], **k}
+
+
+MV = {"date": "2026-11-09", "libelle": "VIR INST vers PAUL 1", "montant": -120.0}
+
+
+def test_single_payment_leaves_the_others_alone():
+    c = _cfg()
+    bp.classer(c, "", "4L", "4L", MV, True)
+    assert c["regles"] == [] and bp.exceptions(c) == {("2026-11-09", "VIR INST vers PAUL 1", -120.0): ("4L", "4L")}
+    bp.classer(c, "vers paul", "Charges", "Courses", MV, False)     # changer d'avis : la règle remplace l'exception
+    assert c["exceptions"] == [] and c["regles"][0]["mot"] == "vers paul"
+
+
+def test_last_choice_wins_over_a_longer_old_rule():
+    c = _cfg(regles=[{"mot": "vers paul 1", "categorie": "Charges", "poste": "Courses"}])
+    bp.classer(c, "vers paul", "4L", "4L", MV, False)
+    assert [r["mot"] for r in c["regles"]] == ["vers paul"] and c["exceptions"] == []
+
+
+def test_file_keeps_exceptions_and_project():
+    c = bp.validate({**CFG, "postes": CFG["postes"] + [{"categorie": "4L", "poste": "4L", "suivi": {"budget": 900}}],
+                     "exceptions": [{**MV, "categorie": "4L", "poste": "4L"}]})
+    assert c["postes"][-1]["suivi"] == {"budget": 900, "hors_comptes": 0} and len(c["exceptions"]) == 1
