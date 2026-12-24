@@ -1,46 +1,165 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, NavLink } from 'react-router-dom'
-import { api, useApi, useApp, fmtEur, fmtPct, fmtDate, untilLabel, colorOf, DEMO, SLIDERS } from '../lib.js'
-import { Montant, Choix, Empty, ErrorBox, Repli, Skeleton, Status, Ticks } from '../components/ui.jsx'
-import { GoalChart, FanChart } from '../components/charts.jsx'
+import { api, useApi, useApp, fmtEur, fmtPct, fmtDate, untilLabel, colorOf, DEMO } from '../lib.js'
+import { Empty, ErrorBox, Repli, Skeleton, Status, Ticks } from '../components/ui.jsx'
+import { GoalChart } from '../components/charts.jsx'
+import Regles from './Regles.jsx'
 
 const nombre = (v) => Number(String(v).replace(/\s/g, '').replace(',', '.')) || 0
+const pct = (v) => `${Math.round(v)} %`
+const chance = (v) => (v >= 99.5 ? 'plus de 99 %' : v < 0.5 ? 'moins de 1 %' : `${Math.round(v)} %`)
+export const duree = (n) => { const y = Math.floor(n / 12), m = n % 12; return [y && `${y} an${y > 1 ? 's' : ''}`, m && `${m} mois`].filter(Boolean).join(' et ') || 'ce mois-ci' }
+const quand = (d, n) => new Date(d.annee, d.mois_actuel - 1 + n, 1).toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' })
+const couleur = (p) => colorOf('poche', `projet-${p.id}`, p)
 
 export function ProjetsTabs() {
-  return <nav className="chips" aria-label="Projets">{[['/objectifs', 'Projets'], ['/propositions', 'Scénarios'], ['/strategie', 'Stratégie'], ...(DEMO ? [] : [['/jauges', 'Jauges']])].map(([to, l]) => <NavLink key={to} to={to} className={({ isActive }) => 'chip' + (isActive ? ' on' : '')}>{l}</NavLink>)}</nav>
+  return <nav className="chips" aria-label="Projets">{[['/objectifs', 'Mes projets'], ['/propositions', 'Scénarios'], ['/avenir', 'Avenir']].map(([to, l]) => <NavLink key={to} to={to} className={({ isActive }) => 'chip' + (isActive ? ' on' : '')}>{l}</NavLink>)}</nav>
 }
 
 export default function Objectifs() {
   const { status, bump } = useApp()
-  const { data, error, reload } = useApi('/api/goals')
-  const [form, setForm] = useState(null) // null, 'nouveau' ou un projet
-  if (status && !status.donnees) return <><div className="topbar"><h1>Projets</h1></div><Empty /></>
-  if (!data) return <><div className="topbar"><h1>Projets</h1></div>{error ? <ErrorBox error={error} /> : <Skeleton hero />}</>
-  const goals = data.objectifs
-  const fini = () => { setForm(null); reload(); bump() }
-  const trop = data.reserve > data.disponible + 1
-  const charge = data.epargne_habituelle != null && data.versements > data.epargne_habituelle + 1
+  const plan = useApi('/api/poches'), strat = useApi('/api/strategie'), buts = useApi('/api/goals')
+  const [form, setForm] = useState(null) // null, { nom } ou une poche
+  const [ouvert, setOuvert] = useState(null)
+  const top = <div className="topbar"><h1>Projets</h1><ProjetsTabs /></div>
+  if (status && !status.donnees) return <>{top}<Empty /></>
+  const error = plan.error || strat.error || buts.error, d = plan.data, s = strat.data, g = buts.data
+  if (!d || !s || !g) return <>{top}{error ? <ErrorBox error={error} /> : <Skeleton hero />}</>
+  const fini = () => { setForm(null); plan.reload(); strat.reload(); buts.reload(); bump() }
+  const formulaire = (p) => <Formulaire key={p?.id || 'nouveau'} p={p?.id ? p : null} nom={p?.nom} comptes={g.comptes} done={fini} cancel={() => setForm(null)} />
+  const classeur = g.objectifs.filter((x) => !x.app)
+  // du plus proche au plus lointain ; les poches sans date et celles en pause ferment la marche
+  const rang = (p) => (p.pause ? 2000 : p.regle ? p.mois : 1000)
+  const route = [...d.poches].sort((a, b) => rang(a) - rang(b))
+  const revoir = s.controles.filter((c) => !c.ok && c.nom !== 'Versements')
   return (
     <>
-      <div className="topbar"><h1>Projets</h1><ProjetsTabs /><Link to="/bilan" className="btn">Bilan du mois</Link></div>
-      <Avenir />
-      <section style={{ marginTop: 36 }}>
-        <div className="card-title keep"><h2 className="titre">Tes projets</h2>{!DEMO && form !== 'nouveau' && goals.length > 0 && <button className="btn" onClick={() => setForm('nouveau')}>Ajouter un projet</button>}</div>
-        {form === 'nouveau' && <Formulaire comptes={data.comptes} done={fini} cancel={() => setForm(null)} />}
-        {goals.length === 0 && form !== 'nouveau' && (
-          <div className="card empty"><h2>Aucun projet pour le moment</h2>
-            <p className="muted">Une voiture, un voyage, une réserve en cas de coup dur : donne un montant et une date, Braquet te dit combien mettre de côté chaque mois.</p>
-            {!DEMO && <button className="btn primary" onClick={() => setForm('nouveau')}>Créer mon premier projet</button>}</div>)}
-        {trop && <div className="alert" style={{ marginBottom: 12 }}>Tu as réservé {fmtEur(data.reserve)} pour tes projets, mais tu n'as que {fmtEur(data.disponible)} sur tes comptes courants et livrets.</div>}
-        {charge && <div className="alert" style={{ marginBottom: 12 }}>Tes projets demandent {fmtEur(data.versements)} par mois. En moyenne, tu mets de côté {fmtEur(data.epargne_habituelle)} par mois.</div>}
-        <div className="stack">
-          {goals.map((g) => form?.id && form.id === g.app?.id
-            ? <Formulaire key={g.poche} p={g.app} comptes={data.comptes} done={fini} cancel={() => setForm(null)} />
-            : <Projet key={g.poche} g={g} edit={g.app && !DEMO ? () => setForm(g.app) : null} />)}
-        </div>
-      </section>
+      {top}
+      {route.length === 0 ? (form ? formulaire(form) : (
+        <div className="card empty"><h2>Quel est ton prochain projet ?</h2>
+          <p className="muted">Donne un montant et une date. Braquet te dit combien mettre de côté chaque mois, et si tu y arriveras.</p>
+          {!DEMO && <div className="row" style={{ justifyContent: 'center' }}>{['Voiture', 'Maison', 'Retraite', 'Voyage', 'Autre'].map((n) => <button key={n} className="btn" onClick={() => setForm({ nom: n === 'Autre' ? '' : n })}>{n}</button>)}</div>}</div>)) : (
+        <div className="home">
+          <div className="home-main">
+            <Verdict d={d} />
+            <section style={{ marginTop: 32 }}>
+              <div className="card-title keep"><h2 className="titre">Ta route</h2>{!DEMO && !form && <button className="btn" onClick={() => setForm({ nom: '' })}>Ajouter un projet</button>}</div>
+              {form && !form.id && formulaire(form)}
+              <ol className="route">{route.map((p) => <li key={p.id}>{form?.id === p.id ? formulaire(form)
+                : <Etape d={d} p={p} s={s.poches.find((x) => x.id === p.id)} g={g.objectifs.find((x) => x.app?.id === p.id)} ouvert={ouvert === p.id} basculer={() => setOuvert(ouvert === p.id ? null : p.id)} edit={DEMO ? null : setForm} />}</li>)}</ol>
+            </section>
+          </div>
+          <aside className="home-side">
+            <Partage d={d} />
+            <Virement s={s} />
+            {revoir.length > 0 && <section className="card"><h2>À revoir</h2>{revoir.map((c) => <div key={c.nom} className="controle"><span className="verdict non" aria-hidden="true">!</span><span><b>{c.nom}</b><small>{c.texte}</small></span></div>)}</section>}
+            <Link to="/bilan" className="card tap"><b>Bilan du mois</b><small className="muted" style={{ display: 'block' }}>Ce qui a changé sur tes comptes, à lire ou à imprimer</small></Link>
+          </aside>
+        </div>)}
+      {classeur.length > 0 && <section style={{ marginTop: 36 }}><h2 className="titre" style={{ marginBottom: 12 }}>Suivis dans ton classeur</h2><div className="stack">{classeur.map((x) => <Projet key={x.poche} g={x} />)}</div></section>}
+      {route.length > 0 && <div className="stack" style={{ marginTop: 28 }}>
+        {!DEMO && <Repli titre="Mes règles" texte="Réserve de sécurité, répartition de tes lignes, tolérance, notes"><Regles s={s} done={fini} /></Repli>}
+        <Repli titre="Comment c'est calculé" texte="Les hypothèses, et leurs limites">
+          <p style={{ marginTop: 0 }}>Tes projets se partagent ce que tu peux mettre de côté chaque mois, dans l'ordre choisi dans les réglages. Un projet en retard récupère l'argent que les autres n'utilisent plus.</p>
+          <p>Les chances viennent de 2 000 simulations. La Bourse y rapporte {fmtPct(s.hypotheses.rendement, false)} par an en moyenne, avec de fortes hausses et baisses. L'argent à l'abri rapporte {fmtPct(s.regles.taux_sur, false)} par an. Frais et impôts ne sont pas comptés.</p>
+          <p style={{ marginBottom: 0 }}>Braquet applique tes choix et montre leurs conséquences possibles. Ce n'est pas un conseil de placement.</p></Repli></div>}
     </>
   )
+}
+
+function Verdict({ d }) {
+  const manque = d.ecart < -0.5, f = d.phases[0]
+  return (
+    <section aria-label="Où en sont tes projets">
+      <div className="muted">Projets prêts à temps</div>
+      <div className="big num">{d.tenus} sur {d.actives}</div>
+      <div className="change">{manque ? <>Il manque <b className="num">{fmtEur(-d.ecart)} par mois</b>{f && ` jusqu'en ${quand(d, f.a)}`}.</> : d.ecart < 1 ? 'Tout ce que tu peux mettre de côté est réparti.' : <>Il te reste <b className="num">{fmtEur(d.ecart)} par mois</b> après tes versements.</>}</div>
+      {!DEMO && <div className="row" style={{ marginTop: 14 }}><Link to="/jauges" className="btn primary">Régler montants et dates</Link></div>}
+    </section>)
+}
+
+// Ce que chaque projet demande ce mois-ci, face à ce qui est possible
+function Partage({ d }) {
+  const parts = d.phases[0]?.parts || [], nom = Object.fromEntries(d.poches.map((p) => [p.id, p])), reste = Math.max(0, d.ecart), cap = Math.max(0, d.capacite)
+  return (
+    <section className="card eco"><h2>Ton mois</h2>
+      <p>Tu peux mettre <b className="num">{fmtEur(cap)}</b> de côté. Tes projets demandent <b className="num">{fmtEur(d.demande)}</b>.</p>
+      {parts.length > 0 && <div className="split mois" role="img" aria-label={`${fmtEur(d.demande)} demandés pour ${fmtEur(cap)} possibles`}>
+        {parts.map((q) => <i key={q.id} style={{ flex: q.montant, background: couleur(nom[q.id]) }} />)}{reste >= 1 && <i className="libre" style={{ flex: reste }} />}
+        {d.ecart < -0.5 && <em style={{ left: `${cap / d.demande * 100}%` }} />}</div>}
+      {d.ecart < -0.5 && <small className="muted">Le trait marque ce que tu peux verser. Ce qui dépasse prendra du retard.</small>}
+      <dl className="facts" style={{ marginTop: 8 }}>{parts.map((q) => <div key={q.id}><dt><span className="cle" style={{ background: couleur(nom[q.id]) }} />{nom[q.id].nom}</dt><dd className="num">{fmtEur(q.montant)}</dd></div>)}
+        {reste >= 1 && <div><dt><span className="cle libre" />Libre</dt><dd className="num">{fmtEur(reste)}</dd></div>}</dl>
+    </section>)
+}
+
+function Virement({ s }) {
+  const m = s.mois
+  if (!s.poches.some((p) => p.part_visee != null)) return (
+    <Link to="/propositions" className="card tap"><b>Où placer cet argent ?</b><small className="muted" style={{ display: 'block' }}>Compare trois scénarios, puis reprends celui que tu veux dans tes projets.</small></Link>)
+  if (m.total <= 0) return null
+  return (
+    <section className="card eco"><h2>Où le mettre</h2>
+      <dl className="facts">
+        <div><dt><span className="cle" style={{ background: 'var(--accent)' }} />En Bourse{m.habituel_bourse != null && <small>Aujourd'hui, {fmtEur(m.habituel_bourse)} par mois en moyenne</small>}</dt><dd className="num">{fmtEur(m.bourse)}</dd></div>
+        {s.lignes.filter((l) => l.achat > 0).map((l) => <div key={l.isin} className="sous"><dt>{l.nom}<small>{l.parts > 0 ? `${l.parts} part${l.parts > 1 ? 's' : ''} à ${fmtEur(l.cours, 2)}` : `moins d'une part (${fmtEur(l.cours, 2)})`}</small></dt><dd className="num">{fmtEur(l.achat)}</dd></div>)}
+        <div><dt><span className="cle" style={{ background: 'var(--sur)' }} />À l'abri<small>Livrets, fonds euros</small></dt><dd className="num">{fmtEur(m.sur)}</dd></div>
+      </dl>
+      {m.une_fois >= 50 && <p>À placer une seule fois : <b className="num">{fmtEur(m.une_fois)}</b> en Bourse, pris sur l'argent déjà réservé.</p>}
+    </section>)
+}
+
+function Anneau({ p }) {
+  const v = Math.min(100, p.cible ? p.debut / p.cible * 100 : 0), c = 2 * Math.PI * 20
+  return <svg className="anneau" viewBox="0 0 48 48" role="img" aria-label={`${pct(v)} de côté`}><circle cx="24" cy="24" r="20" /><circle cx="24" cy="24" r="20" className="fait" style={{ stroke: couleur(p), strokeDasharray: `${v / 100 * c} ${c}` }} /><text x="24" y="28.5" textAnchor="middle">{Math.round(v)}%</text></svg>
+}
+
+function etat(p) {
+  const b = p.bilan
+  if (p.pause) return ['', 'En pause']
+  if (!p.regle) return ['option', 'À compléter']
+  if (p.debut >= p.cible - 0.5 && !p.ferme) return ['oui', 'Prêt']
+  if (b.tenu) return ['oui', 'À temps']
+  return ['retard', p.ferme ? `Manque ${fmtEur(b.manque)}` : b.atteint ? `${duree(b.atteint - p.mois).replace(/ et .*/, '')} de retard` : 'Hors de portée']
+}
+
+function Etape({ d, p, s, g, ouvert, basculer, edit }) {
+  const [cl, mot] = etat(p), b = p.bilan, r = s?.resultat
+  return (
+    <div className={'etape' + (p.pause ? ' pause' : '')}>
+      <button type="button" className="etape-tete" aria-expanded={ouvert} onClick={basculer}>
+        <Anneau p={p} />
+        <span className="grow"><b>{p.nom}</b><small>{p.regle ? `${quand(d, p.mois)}${p.tous_les ? `, puis tous les ${duree(p.tous_les)}` : ''}` : 'Il manque un montant ou une date'}</small>
+          <span className={'statut ' + cl}>{mot}</span></span>
+        <span className="etape-fin num">{p.regle && <b>{fmtEur(p.cible)}</b>}{!p.pause && p.versement >= 1 && <small>{fmtEur(p.versement)} par mois</small>}</span>
+      </button>
+      {ouvert && <div className="etape-detail">
+        {b && p.regle && !b.tenu && !p.ferme && b.atteint && <p>À ce rythme, ce sera prêt en <b>{quand(d, b.atteint)}</b>.</p>}
+        {b && p.regle && p.ferme && <p>Tu aurais environ <b className="num">{fmtEur(Math.round(b.obtenu / 100) * 100)}</b> à cette date, soit {fmtEur(Math.round(b.obtenu_reel / 100) * 100)} au niveau des prix actuels.</p>}
+        <dl className="facts">
+          <div><dt>Déjà de côté</dt><dd className="num">{fmtEur(p.debut)}</dd></div>
+          {p.regle && !p.ferme && p.cible > p.debut && <div><dt>Il manque</dt><dd className="num">{fmtEur(p.cible - p.debut)}</dd></div>}
+          {p.tous_les && <div><dt>Après chaque achat<small>La poche repart de zéro</small></dt><dd className="num">{fmtEur(p.suite)} par mois</dd></div>}
+          <div><dt>En Bourse{s?.app.securiser > 0 && s.part_visee > 0 && <small>Baisse jusqu'à zéro à l'approche de la date</small>}</dt><dd>{s?.part_visee != null ? `${pct(s.part_visee)} voulus` : 'Pas encore choisi'}{s?.part != null && <small className="muted" style={{ display: 'block', fontWeight: 400 }}>{pct(s.part)} aujourd'hui</small>}</dd></div>
+          {r?.chance != null && <div><dt>Chances d'y arriver<small>Selon 2 000 simulations</small></dt><dd>{chance(r.chance)}</dd></div>}
+        </dl>
+        {r && r.p10 !== r.p90 && <p className="muted">Entre {fmtEur(r.p10)} et {fmtEur(r.p90)} dans 8 cas sur 10, pour {fmtEur(r.verse)} versés.{r.chance != null && r.chance < 80 && ` Pour y arriver 8 fois sur 10 : ${fmtEur(Math.ceil(r.besoin))} par mois.`}</p>}
+        {r && s.choix.length > 0 && <Comparer p={s} />}
+        {g?.projection?.length > 0 && p.regle && <GoalChart history={g.historique} projection={g.projection} target={g.cible} />}
+        {edit && s && <div className="row"><button className="btn" onClick={() => edit(s.app)}>Modifier</button><Link to="/jauges" className="btn">Régler</Link></div>}
+      </div>}
+    </div>)
+}
+
+function Comparer({ p }) {
+  const [open, setOpen] = useState(false)
+  return <>
+    <button className="class-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Masquer la comparaison' : 'Comparer avec plus ou moins de Bourse'}</button>
+    {open && <div className="table-wrap" style={{ marginBottom: 8 }}><table className="data serre">
+      <thead><tr><th>En Bourse</th>{p.cible != null && <th className="r">Atteint</th>}<th className="r">Mauvais cas</th><th className="r large">Au milieu</th><th className="r">Perte</th></tr></thead>
+      <tbody>{p.choix.map((c) => <tr key={c.bourse}><td className="num">{pct(c.bourse)}{c.bourse === p.app.bourse && <b> (toi)</b>}</td>{p.cible != null && <td className="r num">{chance(c.chance)}</td>}<td className="r num">{fmtEur(c.p10)}</td><td className="r num large">{fmtEur(c.p50)}</td><td className="r num">{pct(c.perte)}</td></tr>)}</tbody></table>
+      <p className="muted small">Mauvais cas : 1 fois sur 10, tu as encore moins. Perte : le risque de finir sous les {fmtEur(p.resultat.verse)} mis de ta poche.</p></div>}
+  </>
 }
 
 function phrase(g) {
@@ -55,7 +174,7 @@ function phrase(g) {
   return `${reste} Ajoute un montant par mois pour estimer la date.`
 }
 
-function Projet({ g, edit }) {
+function Projet({ g }) {
   const [open, setOpen] = useState(false)
   return (
     <section className="card">
@@ -64,7 +183,7 @@ function Projet({ g, edit }) {
       <div className="spread"><b className="num">{fmtEur(g.actuel)}</b><span className="muted num">{g.cible != null ? `sur ${fmtEur(g.cible)}, ${Math.round(g.progression)} %` : ''}</span></div>
       <p style={{ margin: '10px 0 4px' }}>{phrase(g)}</p>
       {g.mois_couverts != null && <p className="muted small" style={{ margin: 0 }}>{g.mois_couverts.toLocaleString('fr-FR')} mois de dépenses couverts{g.mois_vises ? ` sur ${g.mois_vises} visés` : ''}.</p>}
-      <div className="row"><button className="class-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Masquer le détail' : 'Voir le détail'}</button>{edit && <button className="class-btn" onClick={edit}>Modifier</button>}</div>
+      <div className="row"><button className="class-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Masquer le détail' : 'Voir le détail'}</button></div>
       {open && <div style={{ marginTop: 10 }}>
         <GoalChart history={g.historique} projection={g.projection} target={g.cible} />
         {g.statut === 'En retard' && <><h3 className="small muted">Pour y arriver, au choix</h3><ul className="choix">
@@ -121,70 +240,3 @@ export function Formulaire({ p, comptes, done, cancel, nom = '' }) {
   )
 }
 
-export function Range({ id, k, value, onChange, max: limite }) {
-  const [min, max, step] = SLIDERS[k]
-  const m = limite != null ? Math.min(max, limite) : max
-  return <input id={id} type="range" min={min} max={m} step={step} value={Math.min(m, Math.max(min, value))} onChange={onChange} />
-}
-
-function Avenir() {
-  const [ans, setAns] = useState(10)
-  const [f, setF] = useState(null)
-  const [query, setQuery] = useState('')
-  const { data: s, error } = useApi('/api/projection' + query)
-  useEffect(() => {
-    if (!f) return
-    const t = setTimeout(() => setQuery(`?epargne=${f.epargne}&place=${Math.min(f.place, f.epargne)}&rendement=${f.rendement}`), 300)
-    return () => clearTimeout(t)
-  }, [f])
-  if (!s) return error ? <ErrorBox error={error} /> : <Skeleton hero />
-  const v = f || { epargne: s.epargne, place: s.place, rendement: s.rendement }
-  const set = (k) => (e) => setF({ ...v, [k]: Number(e.target.value) })
-  const fin = s.serie[ans], h = s.habitudes
-  return (
-    <>
-      <div className="home">
-        <section className="home-main" aria-label="Ton patrimoine plus tard">
-          <div className="muted">Dans {ans} ans, tu pourrais avoir environ</div>
-          <Montant as="div" id="projection" className="big num" value={Math.round(fin.p50 / 100) * 100} />
-          <div className="change">entre {fmtEur(Math.round(fin.p10 / 100) * 100)} et {fmtEur(Math.round(fin.p90 / 100) * 100)} dans 8 cas sur 10</div>
-          <dl className="origin">
-            <div><dt>Tu as déjà</dt><dd className="num">{fmtEur(s.depart)}</dd></div>
-            <div><dt>Tu ajouterais</dt><dd className="num">{fmtEur(fin.verse - s.depart)}</dd></div>
-            <div><dt>{fin.p50 >= fin.verse ? 'Gain estimé' : "Perdu avec l'inflation"}</dt><dd className="num">{fmtEur(Math.abs(fin.p50 - fin.verse))}</dd></div>
-          </dl>
-          <FanChart data={s.serie.slice(0, ans + 1)} />
-          <Choix label="Horizon" style={{ marginTop: 12 }} options={[5, 10, 20, 30].map((n) => [n, `${n} ans`])} value={ans} onChange={setAns} />
-        </section>
-        <aside className="home-side">
-          <section className="card">
-            <h2>Et si tu changeais ?</h2>
-            {!DEMO && <>
-              <Curseur id="p-e" label="Mis de côté par mois" v={fmtEur(v.epargne)}><Range id="p-e" k="epargne" value={v.epargne} onChange={set('epargne')} /></Curseur>
-              <Curseur id="p-p" label="Dont placé en Bourse" v={fmtEur(Math.min(v.place, v.epargne))}><Range id="p-p" k="place" value={v.place} max={v.epargne} onChange={set('place')} /></Curseur>
-              <Curseur id="p-r" label="Rendement de la Bourse, par an" v={fmtPct(v.rendement, false)}><Range id="p-r" k="rendement" value={v.rendement} onChange={set('rendement')} /></Curseur></>}
-            <p className="muted small">{h.epargne != null ? `Ta moyenne sur ${s.mois_observes} mois complets : ${fmtEur(h.epargne)} mis de côté par mois, dont ${fmtEur(h.place || 0)} en Bourse. Les gros achats ponctuels sont compris.` : "Pas encore assez d'historique pour connaître tes habitudes."}</p>
-            {f && <button className="link plain" onClick={() => { setF(null); setQuery('') }}>Revenir à ma moyenne</button>}
-          </section>
-          {s.compte_courant > 0 && <section className="card"><h2>Argent qui dort</h2><div className="mid num">{fmtEur(s.compte_courant)}</div><small>sur tes comptes courants, sans rien rapporter. Avec {fmtPct(s.inflation, false)} d'inflation, cette somme perd environ {fmtEur(s.compte_courant * s.inflation / 100)} de pouvoir d'achat par an.</small></section>}
-        </aside>
-      </div>
-      <div className="stack" style={{ marginTop: 24 }}>
-        <Repli titre="Vivre de ton épargne" texte="Combien il faudrait pour ne plus dépendre d'un salaire">
-          {s.cible == null ? <p className="muted" style={{ margin: 0 }}>Il me faut au moins 3 mois complets de dépenses pour l'estimer.</p> : <>
-            <p style={{ marginTop: 0 }}>Tu dépenses environ {fmtEur(s.depenses_mensuelles)} par mois. En retirant {fmtPct(s.taux_retrait, false)} de ton patrimoine par an, il te faudrait <b className="num">{fmtEur(s.cible)}</b>.</p>
-            <p>{s.annee_cible ? <>Avec les réglages ci-dessus, tu y arriverais vers <b>{s.annee_cible}</b>, une fois sur deux.</> : 'Avec les réglages ci-dessus, 30 ans ne suffisent pas.'}</p>
-            <FanChart data={s.serie} target={s.cible} />
-            <p className="muted small" style={{ marginBottom: 0 }}>Retirer 4 % par an est une règle courante, pas une garantie. Tes dépenses peuvent beaucoup changer, par exemple avec un loyer.</p></>}
-        </Repli>
-        <Repli titre="Comment c'est calculé" texte="Les hypothèses de cette projection">
-          <p style={{ margin: 0 }}>Montants en euros d'aujourd'hui : {fmtPct(s.inflation, false)} d'inflation par an est déjà retiré. Seul l'argent placé ({fmtEur(s.en_bourse)}) suit la Bourse, avec des hausses et des baisses tirées au hasard dans {s.scenarios.toLocaleString('fr-FR')} scénarios. Tes comptes courants ne rapportent rien et tes livrets suivent les prix. Une projection n'est ni une promesse, ni un conseil.</p>
-        </Repli>
-      </div>
-    </>
-  )
-}
-
-function Curseur({ id, label, v, children }) {
-  return <div className="curseur"><div className="spread"><label htmlFor={id}>{label}</label><b className="num">{v}</b></div>{children}</div>
-}

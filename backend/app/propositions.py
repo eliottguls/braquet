@@ -388,6 +388,20 @@ def catalogue(d: dict, sit: dict, scenarios: list[dict]) -> list[dict]:
     return out
 
 
+def reprendre(projets: list[dict], s: dict) -> list[dict]:
+    """Recopie un scénario choisi dans les poches : argent réservé, versement et part en Bourse. Montants visés et dates ne bougent pas."""
+    voulu, out = {p["id"]: p for p in s["poches"]}, []
+    for x in projets:
+        p = voulu.get(x["id"])
+        if p:
+            ans = (p["mois"] or 0) / 12
+            x = {**x, "versement": p["versement"], "bourse": float(p["part_actions"]), "securiser": float(min(10, round(ans)))}
+            if not x.get("comptes"):
+                x["reserve"] = p["ajout"]
+        out.append(x)
+    return out
+
+
 def calculer(d: dict, situation: dict | None) -> dict:
     sit = {**SITUATION, **{k: v for k, v in (situation or {}).items() if k in SITUATION}}
     hyp = {**HYPOTHESES, "actions": (d["rendement"], d["volatilite"])}

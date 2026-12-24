@@ -1080,7 +1080,7 @@ class Engine:
         placed = sum(float(a.value.iloc[-1]) for a in inv)
         cash = sum(float(a.value.iloc[-1]) for a in self.accounts.values() if a.category in ("Comptes bancaires", "Livrets"))
         tol = float(c.get("tolerance") if c.get("tolerance") is not None else 5)
-        pockets, sure_used, placed_used, want_after, monthly, want_now, chosen = [], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+        pockets, sure_used, placed_used, to_stock, once, monthly, want_now, chosen = [], 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
         for x in self.projets:
             safe, stock = self._pocket_money(x)
             sure_used, placed_used = sure_used + safe, placed_used + stock
@@ -1097,16 +1097,17 @@ class Engine:
                 part, sec = float(x["bourse"]) / 100, float(x.get("securiser") or 0)
                 eff = float(self._part_at(part, n, sec)) if n is not None else part
                 row["part_visee"] = _r(eff * 100, 0)
-                want_now, want_after, chosen = want_now + eff * here, want_after + eff * (here + v), chosen + here + v
+                want_now, chosen = want_now + eff * here, chosen + here + v
+                to_stock += eff * v                             # chaque versement suit la part voulue
+                once += max(0.0, eff * here - stock)            # argent déjà réservé, pas encore en Bourse
                 if n:
                     row["resultat"] = self.pocket_odds(now, v, n, part, sec, target)
                     row["choix"] = [self.pocket_odds(now, v, n, p, sec, target) for p in (0, 0.25, 0.5, 0.75, 1.0)]
             else:       # part non choisie : on garde la répartition actuelle
-                want_now, want_after = want_now + stock, want_after + stock
+                want_now += stock
             pockets.append(row)
         total = sure_used + placed_used
         free_stock = placed - placed_used
-        to_stock = min(monthly, max(0.0, want_after + max(0.0, free_stock) - placed)) if chosen else 0.0
 
         # lignes
         lines = {i: float(p) / 100 for i, p in (c.get("lignes") or {}).items() if p}
@@ -1151,7 +1152,7 @@ class Engine:
             w = max(rows, key=lambda r: abs((r["part"] or 0) - r["visee"]))
             check(abs((w["part"] or 0) - w["visee"]) <= tol, "Lignes", f"plus grand écart : {w['nom']}, {w['part']:.0f} % au lieu de {w['visee']:.0f} %")
         return {"poches": pockets, "total": _r(total), "sans_poche": {"sur": _r(free_cash), "en_bourse": _r(free_stock)},
-                "mois": {"total": _r(monthly), "bourse": _r(to_stock), "sur": _r(monthly - to_stock), "habituel_bourse": _r(hab["place"])},
+                "mois": {"total": _r(monthly), "bourse": _r(to_stock), "sur": _r(monthly - to_stock), "habituel_bourse": _r(hab["place"]), "une_fois": _r(once)},
                 "ecart_bourse": _r(gap), "lignes": rows, "controles": checks,
                 "regles": {"mois_securite": c.get("mois_securite"), "tolerance": tol, "taux_sur": float(c.get("taux_sur") or 0), "lignes": c.get("lignes") or {}, "notes": c.get("notes") or ""},
                 "depenses": _r(hab["depenses"]), "epargne": _r(hab["epargne"]), "comptes": self.goals()["comptes"],
@@ -1172,7 +1173,7 @@ class Engine:
             elif t in ("PEE", "PERCOL"):
                 salariale += v
         poches = []
-        for x in self.projets:
+        for x in (x for x in self.projets if not x.get("pause")):
             _, stock = self._pocket_money(x)
             poches.append({"id": x["id"], "nom": x["nom"], "cible": float(x["cible"]) if x.get("cible") else None, "date": x.get("date"), "couleur": x.get("couleur"),
                            "mois": self._months_to(self.today, x.get("date")), "bourse": stock, "ailleurs": float(x.get("ailleurs") or 0), "ferme": bool(x.get("ferme")), "tous_les": x.get("tous_les")})

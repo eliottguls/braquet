@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, useApi, useApp, fmtEur, fmtPct, colorOf, isDiscret, DEMO } from '../lib.js'
 import { Empty, ErrorBox, Repli, Skeleton } from '../components/ui.jsx'
-import { ProjetsTabs } from './Objectifs.jsx'
 
 const nombre = (v) => Number(String(v).replace(/\s/g, '').replace(',', '.'))
 const POST = (body) => ({ method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
@@ -89,7 +88,7 @@ export default function Jauges() {
 
   if (!P.length) return <><Titre /><div className="card empty"><h2>Aucune poche à régler</h2>
     <p className="muted">Crée une poche avec un montant et une date. Tu pourras ensuite bouger ses jauges et voir tout de suite ce que ça change.</p>
-    {!DEMO && <Link to="/strategie" className="btn primary">Créer une poche</Link>}</div></>
+    {!DEMO && <Link to="/objectifs" className="btn primary">Créer une poche</Link>}</div></>
   return (
     <>
       <Titre />
@@ -133,12 +132,12 @@ export default function Jauges() {
                   <p className="muted small">Après chaque achat, la poche repart de zéro : {fmtEur(p.suite)} par mois ensuite.</p></>}</>}
               <Plus titre={`Déjà ${fmtEur(p.debut)} de côté, ${fmtPct(p.taux, false)} par an`}>
                 <div className="champs">
-                  {p.taux_auto ? <p className="muted small">Rendement calculé avec la part en Bourse que tu as choisie dans Stratégie.</p>
+                  {p.taux_auto ? <p className="muted small">Rendement calculé avec la part en Bourse que tu as choisie pour ce projet.</p>
                     : <label>Rendement supposé par an, en %<Exact id={`t-${p.id}`} label="Rendement" v={p.taux} dec={2} max={15} set={(v) => poche(p.id, 'taux', v)} /></label>}
                 </div>
                 <label className="radio"><input type="checkbox" checked={p.ferme} onChange={(e) => poche(p.id, 'ferme', e.target.checked)} />Garder la date : changer le versement change le montant</label>
                 <div className="row"><button className="btn" disabled={i === 0} onClick={() => deplacer(i, -1)}>Servir plus tôt</button><button className="btn" disabled={i === P.length - 1} onClick={() => deplacer(i, 1)}>Servir plus tard</button></div>
-                <p className="muted small" style={{ marginBottom: 0 }}>Pour changer ce que tu as déjà de côté, ouvre la poche dans <Link to="/strategie" className="sec-link">Stratégie</Link>.</p>
+                <p className="muted small" style={{ marginBottom: 0 }}>Pour changer ce que tu as déjà de côté, ouvre la poche dans <Link to="/objectifs" className="sec-link">Mes projets</Link>.</p>
               </Plus></>}
           </section>)}
         </div>
@@ -150,7 +149,7 @@ export default function Jauges() {
   )
 }
 
-const Titre = () => <div className="topbar"><h1>Projets</h1><ProjetsTabs /></div>
+const Titre = () => <div className="topbar"><h1>Régler mes projets</h1><Link to="/objectifs" className="btn">Retour à mes projets</Link></div>
 const couleur = (p) => colorOf('poche', `projet-${p.id}`, p)
 
 function Jauge({ id, label, v, b, set, texte }) {

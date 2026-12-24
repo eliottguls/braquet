@@ -566,3 +566,28 @@ a.money-row:active, a.list-row:active, .tap:active, .cat-row:active { transform:
 .recette { display: block; font-weight: 400; margin-top: 2px; }
 .trio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 10px; font-variant-numeric: tabular-nums; font-weight: 600; }
 .trio small { display: block; font-weight: 400; color: var(--text-2); }
+
+/* Mes projets : la route, du plus proche au plus lointain */
+.split.mois { position: relative; margin: 14px 0 8px; height: 14px; } .split.mois em { position: absolute; top: -5px; bottom: -5px; width: 2px; background: var(--text); }
+.libre { background: var(--surface-2); border: 1px dashed var(--axis); }
+.route { list-style: none; margin: 0; padding: 0; } .route > li { position: relative; padding-bottom: 14px; } .route > li:last-child { padding-bottom: 0; }
+.route > li:not(:last-child)::before { content: ""; position: absolute; left: 39px; top: 64px; bottom: -14px; width: 2px; background: var(--line); }
+.etape { position: relative; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); } .etape.pause { opacity: .6; }
+.etape-tete { display: flex; align-items: center; gap: 14px; width: 100%; padding: 14px 16px; border: 0; background: none; text-align: left; cursor: pointer; }
+.etape-tete b, .etape-tete small { display: block; } .etape-tete small { color: var(--text-2); } .etape-tete .statut { display: inline-block; margin-top: 6px; }
+.etape-tete:hover { background: var(--row); border-radius: var(--radius); }
+.etape-fin { flex: none; text-align: right; }
+.anneau { flex: none; width: 48px; height: 48px; } .anneau circle { fill: none; stroke: var(--surface-2); stroke-width: 5; } .anneau .fait { stroke-linecap: butt; transform: rotate(-90deg); transform-origin: center; } .anneau text { fill: var(--text); font-size: 13px; font-weight: 600; }
+.etape-detail { padding: 0 16px 16px; } .etape-detail p { margin: 8px 0; } .etape-detail .facts dd { text-align: right; } .etape-detail > .row { margin-top: 12px; }
+.statut.retard { background: #33270f; color: #f2cf6b; }
+
+/* Scénarios : trois colonnes à comparer et à choisir */
+.scen { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.scen button { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); padding: 14px 12px; text-align: left; cursor: pointer; transition: border-color .15s, background-color .15s; }
+.scen button[aria-checked="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.scen b, .scen small, .scen span { display: block; } .scen small { color: var(--text-2); margin-top: 10px; font-size: 12px; line-height: 1.3; } .scen span { font-weight: 600; font-variant-numeric: tabular-nums; }
+.scen button[aria-checked="true"] > b { color: var(--accent); }
+.ligne summary, .ligne summary:hover { color: var(--text); text-decoration: none; font-size: inherit; } .ligne summary::after { content: "+"; color: var(--text-2); font-size: 18px; } .ligne[open] summary::after { content: "−"; }
+.ligne { border-top: 1px solid var(--line); } .ligne summary { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; cursor: pointer; list-style: none; } .ligne summary::-webkit-details-marker { display: none; }
+.ligne summary small { display: block; color: var(--text-2); } .ligne summary > .num { flex: none; text-align: right; } .ligne > p { margin: 0 0 12px; }
+@media (max-width: 420px) { .scen { gap: 6px; } .scen button { padding: 12px 9px; } .etape-tete { gap: 11px; padding: 12px; } .route > li:not(:last-child)::before { left: 35px; } }

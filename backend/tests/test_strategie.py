@@ -34,15 +34,15 @@ def test_pockets_share_the_money_without_counting_it_twice():
 
 
 def test_monthly_transfer_moves_towards_the_chosen_share():
-    # 1 000 € dont 400 en Bourse, 60 % voulus : après 100 €, il en faudrait 660, donc tout va en Bourse
+    # 1 000 € dont 400 en Bourse, 60 % voulus : le versement suit les 60 %, et 200 € déjà là restent à placer
     s = build([pocket(reserve=600, placements=40, bourse=60, versement=100)]).strategy()
-    assert s["mois"]["bourse"] == 100 and s["ecart_bourse"] == 200
-    # déjà au-dessus de la part voulue : rien en Bourse, et rien à vendre
+    assert (s["mois"]["bourse"], s["mois"]["une_fois"], s["ecart_bourse"]) == (60, 200, 200)
+    # déjà au-dessus de la part voulue : rien de plus à placer d'un coup, et rien à vendre
     s = build([pocket(reserve=600, placements=40, bourse=20, versement=100)]).strategy()
-    assert s["mois"] == {**s["mois"], "bourse": 0, "sur": 100}
+    assert s["mois"] == {**s["mois"], "bourse": 20, "sur": 80, "une_fois": 0}
     # l'argent en Bourse sans poche ne remplace pas celui des poches
     s = build([pocket(reserve=1000, bourse=5, versement=100)]).strategy()
-    assert s["mois"]["bourse"] == 55
+    assert (s["mois"]["bourse"], s["mois"]["une_fois"]) == (5, 50)
 
 
 def test_transfer_is_split_between_lines_in_whole_shares():
