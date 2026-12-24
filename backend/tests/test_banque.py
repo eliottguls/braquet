@@ -112,3 +112,18 @@ def test_new_link_replaces_the_empty_one():
            "sessions": [{"session_id": "S1", "banque": "Revolut", "comptes": []}, {"session_id": "S0", "banque": "Autre", "comptes": [{"uid": "x"}]}]}
     banque.finish_auth(C(), cfg, "code", state)
     assert [x["session_id"] for x in cfg["sessions"]] == ["S0", "S2"]
+
+
+def test_accounts_linked_later_are_picked_up():
+    class C:
+        def request(self, method, path, **k):
+            if path == "/sessions/S1":
+                return {"status": "AUTHORIZED", "accounts": ["u1"]}
+            if path == "/accounts/u1/details":
+                return {"name": "Guillaume Dupont", "currency": "EUR", "cash_account_type": "CACC", "account_id": {"iban": "FR761234"}}
+            raise banque.BanqueError("Enable Banking a répondu 404 : expired")
+    cfg = {"sessions": [{"session_id": "S1", "banque": "Revolut", "statut": "active", "comptes": []},
+                        {"session_id": "S2", "banque": "Autre", "statut": "active", "comptes": []}]}
+    assert banque.refresh_empty(C(), cfg) == 1
+    assert cfg["sessions"][0]["comptes"][0]["iban"] == "•••• 1234" and cfg["sessions"][1]["comptes"] == []
+    assert "404" in cfg["sessions"][1]["statut_banque"]

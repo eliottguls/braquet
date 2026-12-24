@@ -349,6 +349,7 @@ def bank_map(body: BankMap):
 def _bank_sync() -> dict:
     cfg = _bank_cfg()
     client = _bank_client(cfg)
+    banque.refresh_empty(client, cfg)
     res = {"crees": banque.ensure_accounts(cfg, app_dir(), set(engine().accounts))}
     _bank_save(cfg)
     res |= _bank_call(lambda: banque.sync(client, cfg, app_dir()))
@@ -356,6 +357,16 @@ def _bank_sync() -> dict:
     _bank_save(cfg)
     res["import"] = _reimport(True)
     return res
+
+
+@app.get("/api/banque/diagnostic")
+def bank_diagnostic():
+    """Ce qu'Enable Banking dit de l'appli et des liaisons sans compte (lecture seule, rien n'est enregistré)."""
+    cfg = _bank_cfg()
+    client = _bank_client(cfg)
+    vides = [s for s in cfg.get("sessions", []) if not s.get("comptes")]
+    return {"application": _bank_call(lambda: client.request("GET", "/application")),
+            "liaisons": [{"banque": s["banque"], "reponse": _bank_call(lambda: client.request("GET", f"/sessions/{s['session_id']}"))} for s in vides]}
 
 
 @app.post("/api/banque/synchro")

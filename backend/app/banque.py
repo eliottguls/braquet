@@ -273,6 +273,28 @@ def finish_auth(client: Client, cfg: dict, code: str, state: str) -> dict:
     return sess
 
 
+def refresh_empty(client: Client, cfg: dict) -> int:
+    """Une liaison sans compte est relue chez Enable Banking : les comptes ajoutés depuis arrivent, la raison est gardée sinon."""
+    n = 0
+    for sess in cfg.get("sessions", []):
+        if sess.get("statut") != "active" or sess.get("comptes"):
+            continue
+        try:
+            s = client.request("GET", f"/sessions/{sess['session_id']}")
+            sess["statut_banque"] = s.get("status")
+            for uid in s.get("accounts") or []:
+                uid = uid if isinstance(uid, str) else (uid or {}).get("uid")
+                if not uid:
+                    continue
+                a = client.request("GET", f"/accounts/{uid}/details")
+                sess["comptes"].append({"uid": uid, "nom": a.get("name") or a.get("product") or "Compte", "iban": mask_iban(a),
+                                        "devise": a.get("currency"), "type": a.get("cash_account_type"), "id_compte": None, "dernier_synchro": None})
+                n += 1
+        except BanqueError as exc:
+            sess["statut_banque"] = str(exc)[:200]
+    return n
+
+
 def sync(client: Client, cfg: dict, releves_dir: Path, today: dt.date | None = None) -> dict:
     """Récupère soldes et opérations des comptes reliés à un id_compte et les écrit dans Relevés/<id_compte>/."""
     today = today or dt.date.today()
