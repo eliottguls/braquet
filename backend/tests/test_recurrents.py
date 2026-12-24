@@ -118,3 +118,38 @@ def test_top_ups_are_not_counted_twice():
             {"date": "2026-11-08", "id_compte": "CMB", "libelle": "VIR MARTIN LEA", "montant": 12.0}]
     b = _engine(rows).budget("2026-11")
     assert b["depenses"] == 12 and b["revenus"] == 12 and b["epargne"] == 0
+
+
+def test_revolut_labels():
+    f = lambda s: r.own_transfer(s, ME)  # noqa: E731
+    assert f("de DUPONT GUILLAUME Payment from Dupont Guillaume") == "Virement interne"
+    assert f("de DUPONT GUILLAUME - Vacances Payment from Dupont Guillaume") == "Virement interne"
+    assert f("ABC123 OBA topup from DUPONT GUILLAUME") == "Virement interne"
+    assert f("Apple Pay Top-Up by *1234") == "Virement interne"
+    assert f("Balance migration to another region or legal entity") == "Virement interne"
+    assert f("cadeau Payment from Martin Lea") is None and f("From LEA MARTIN") is None
+    assert r.nice("apple.com/bill") == "Apple" and r.nice("03-11-2026 / 30-11-2026 Basic Fit France") == "Basic-Fit"
+
+
+def test_gym_paid_every_four_weeks():
+    ds = ["2026-10-05", "2026-11-02", "2026-11-30"]
+    s = r.detect(frame([(d, "03-11-2026 / 30-11-2026 Basic Fit France", -30.0, "Loisirs", "depense") for d in ds]), T)[0]
+    assert s["prochain"] == pd.Timestamp("2026-12-28") and not s["retard"]
+    assert s["par_an"] == 390 and s["par_mois"] == 32.5
+    assert [e["date"].strftime("%m-%d") for e in r.month_events([s], "2027-01", T)] == ["01-25"]
+
+
+def test_two_apple_subscriptions_stay_apart():
+    rows = [{"date": f"2026-{m:02d}-08", "id_compte": "A", "libelle": "apple.com/bill", "montant": -22.0} for m in (8, 9, 10, 11)]
+    rows += [{"date": f"2026-{m:02d}-15", "id_compte": "A", "libelle": "apple.com/bill", "montant": -2.99} for m in (8, 9, 10, 11)]
+    e = _engine(rows)
+    e.noms = {"apple com bill 22.00": "Claude"}
+    assert sorted((s["nom"], s["montant"], s["nb"]) for s in e.recurring()) == [("Apple", 2.99, 4), ("Claude", 22, 4)]
+
+
+def test_yearly_service_paid_once_is_shown_but_not_counted():
+    rows = [{"date": "2026-04-25", "id_compte": "A", "libelle": "CARTE 25/04 AMAZON PRIME FR PAYLI1/", "montant": -30.0},
+            {"date": "2026-10-24", "id_compte": "A", "libelle": "Playstation", "montant": -9.99},
+            {"date": "2026-10-25", "id_compte": "A", "libelle": "Boulangerie", "montant": -9.0}]
+    c = _engine(rows).subscription_calendar()
+    assert [(x["nom"], x["montant"], x["si_annuel"]) for x in c["vus_une_fois"]] == [("Amazon Prime", 30, "2027-04-25")] and c["par_mois"] == 0

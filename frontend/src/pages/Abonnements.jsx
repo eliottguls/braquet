@@ -57,6 +57,18 @@ export default function Abonnements() {
                 </div>))}
             </section>)
         })}
+        {d.vus_une_fois?.length > 0 && (
+          <section className="card"><h2>Payés une seule fois</h2>
+            <p className="muted small" style={{ marginTop: 0 }}>Annuels ou arrêtés : un seul paiement ne suffit pas pour le savoir. Ils ne comptent pas dans le total.</p>
+            {d.vus_une_fois.map((s) => (
+              <div key={s.cle} className="sub-row">
+                <i style={{ background: 'var(--text-2)' }} />
+                <div className="sub-main"><b>{s.nom}</b>
+                  <div className="muted small">Payé le {fmtDate(s.date)}, {s.compte}. Si c'est annuel : prochain vers le {fmtDate(s.si_annuel)}</div></div>
+                <div className="sub-amount"><div className="num" style={{ fontWeight: 650 }}>{fmtEur(s.montant, 2)}</div></div>
+                {!DEMO && <button className="class-btn" onClick={() => ignorer(s.cle, true)} aria-label={`Retirer ${s.nom} de la liste`}>Retirer</button>}
+              </div>))}
+          </section>)}
         {d.ignores?.length > 0 && !DEMO && (
           <section className="card"><h2>Retirés de la liste</h2>
             <div className="row">{d.ignores.map((k) => <button key={k} className="chip" onClick={() => ignorer(k, false)}>Remettre {k}</button>)}</div>

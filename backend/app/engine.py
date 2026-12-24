@@ -1474,11 +1474,14 @@ class Engine:
         nom = lambda i: self.accounts[i].nom if i in self.accounts else i  # noqa: E731
         return {"comptes": [{"id": i, "nom": nom(i), "operations": int(x["count"]), "depuis": iso(x["min"])} for i, x in sorted(vus.items())]
                 + [{"id": a.id, "nom": a.nom, "operations": 0, "depuis": None} for a in self.accounts.values() if a.type == "Compte courant" and a.id not in vus],
-                "banques_vides": self.banques_vides, "mois": mois, "aujourdhui": iso(self.today),
+                "banques_vides": self.banques_vides,
+                "vus_une_fois": [{**x, "nom": self.noms.get(x["cle"], x["nom"]), "date": iso(x["date"]), "si_annuel": iso(x["si_annuel"]), "compte": nom(x["id_compte"])}
+                                 for x in recurrents.seen_once(mv, self.today, {r["cle"] for r in subs}, self.abos_ignores)] if len(mv) else [],
+                "mois": mois, "aujourdhui": iso(self.today),
                 "par_mois": _r(sum(r["par_mois"] for r in abos)), "par_an": _r(sum(r["par_an"] for r in abos)),
                 "reste_a_prelever": _r(sum(e["montant"] for e in ev if e["prevu"] and e["type"] == "abonnement")),
                 "evenements": [{**e, "date": iso(e["date"])} for e in ev],
-                "series": [{**{k: v for k, v in r.items() if k not in ("passes", "pas")}, "compte": nom(r["id_compte"]), "dernier": iso(r["dernier"]),
+                "series": [{**{k: v for k, v in r.items() if k not in ("passes", "pas", "cycle")}, "compte": nom(r["id_compte"]), "dernier": iso(r["dernier"]),
                             "prochain": iso(r["prochain"]), "depuis": iso(r["depuis"])} for r in subs]}
 
     def insights(self) -> dict:
@@ -1499,7 +1502,7 @@ class Engine:
         # dépenses courantes : médiane par jour des mois complets précédents, hors récurrents
         keys = {r["cle"] for r in subs}
         dep = df[(df["nature"] == "depense")]
-        free = dep[~dep["libelle"].map(recurrents.key).isin(keys)]
+        free = dep[~recurrents.keys(dep).isin(keys)]
         full = sorted(m for m in df["mois"].unique() if m < mois)[1:][-6:]
         per_month = [-float(free.loc[free["mois"] == m, "montant"].sum()) for m in full]
         daily = float(np.median(per_month)) / 30.4 if per_month else 0.0
