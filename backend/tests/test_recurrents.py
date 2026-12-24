@@ -170,3 +170,11 @@ def test_own_transfer_beats_a_keyword_rule_when_both_sides_are_seen():
     e.t["regles"] = pd.DataFrame([{"mot_cle": "airbnb", "categorie": "Vacances"}])
     b = e.budget("2026-11")
     assert b["depenses"] == 700 and b["revenus"] == 0
+
+
+def test_service_declared_yearly_counts_per_month():
+    e = _engine([{"date": "2026-04-25", "id_compte": "A", "libelle": "CARTE 25/04 AMAZON PRIME FR PAYLI1/", "montant": -30.0}])
+    e.annuels = frozenset({"amazon prime"})
+    c = e.subscription_calendar("2027-04")
+    assert c["vus_une_fois"] == [] and c["par_mois"] == 2.5 and c["par_an"] == 30
+    assert c["series"][0]["frequence"] == "annuel" and c["evenements"][0]["date"] == "2027-04-25"

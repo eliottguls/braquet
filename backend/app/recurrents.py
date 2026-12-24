@@ -58,8 +58,17 @@ def seen_once(df: pd.DataFrame, today: pd.Timestamp, known: set[str], ignored: s
             continue
         x = g.iloc[-1]
         out.append({"cle": k, "nom": nice(x["libelle"]), "montant": round(float(abs(x["montant"])), 2), "date": x["date"],
-                    "id_compte": x.get("id_compte"), "si_annuel": x["date"] + pd.DateOffset(years=1)})
+                    "id_compte": x.get("id_compte"), "categorie": x.get("categorie"), "si_annuel": x["date"] + pd.DateOffset(years=1)})
     return sorted(out, key=lambda r: r["date"], reverse=True)
+
+
+def as_yearly(x: dict, today: pd.Timestamp) -> dict:
+    """Service payé une fois et déclaré annuel par l'utilisateur, au format de `detect`."""
+    m = x["montant"]
+    return {"cle": x["cle"], "id_compte": x["id_compte"], "nom": x["nom"], "categorie": x["categorie"], "frequence": "annuel", "type": "abonnement",
+            "sens": "sortie", "montant": m, "par_mois": round(m / 12, 2), "par_an": m, "jour": int(x["date"].day), "dernier": x["date"],
+            "prochain": max(x["si_annuel"], today), "retard": x["si_annuel"] < today, "pas": 12, "cycle": None, "hausse": None,
+            "depuis": x["date"], "nb": 1, "total": m, "passes": [{"date": x["date"], "montant": m}], "declare": True}
 
 
 def nice(label: str) -> str:

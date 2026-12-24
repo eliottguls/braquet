@@ -21,6 +21,10 @@ export default function Abonnements() {
     setErr(null)
     try { await api('/api/abonnements/ignorer', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cle, ignorer: oui }) }); reload(); bump() } catch (e) { setErr(e) }
   }
+  const annuel = async (cle, oui) => {
+    setErr(null)
+    try { await api('/api/abonnements/annuel', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cle, annuel: oui }) }); reload(); bump() } catch (e) { setErr(e) }
+  }
   const nommer = async (cle, nom) => {
     setErr(null)
     try { await api('/api/abonnements/nom', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cle, nom }) }); reload() } catch (e) { setErr(e) }
@@ -50,9 +54,10 @@ export default function Abonnements() {
                 <div key={s.cle + s.sens + s.id_compte} className="sub-row">
                   <i style={{ background: t === 'abonnement' ? colorOf('budget', s.categorie) : COUL[t] }} />
                   <div className="sub-main"><Nom s={s} save={nommer} />
-                    <div className="muted small">{s.retard ? 'Attendu, pas encore passé' : `Prochain le ${fmtDate(s.prochain)}`}, {s.nb} paiements depuis le {fmtDate(s.depuis)}{d.comptes?.length > 1 && `, ${s.compte}`}</div>
+                    <div className="muted small">{s.retard ? 'Attendu, pas encore passé' : `Prochain le ${fmtDate(s.prochain)}`}, {s.nb > 1 ? `${s.nb} paiements depuis` : 'payé'} le {fmtDate(s.depuis)}{d.comptes?.length > 1 && `, ${s.compte}`}</div>
+                    {s.declare && !DEMO && <button className="class-btn" onClick={() => annuel(s.cle, false)}>Pas annuel</button>}
                     {s.hausse && <div className="small" style={{ color: 'var(--warning)' }}>A augmenté de {fmtEur(s.hausse, 2)}</div>}</div>
-                  <div className="sub-amount"><div className="num" style={{ fontWeight: 650 }}>{fmtEur(s.montant, 2)}</div><div className="muted small">{s.frequence === 'annuel' ? 'par an' : `${fmtEur(s.par_an)} par an`}</div></div>
+                  <div className="sub-amount"><div className="num" style={{ fontWeight: 650 }}>{fmtEur(s.montant, 2)}</div><div className="muted small">{s.frequence === 'annuel' ? 'par an' : `${fmtEur(s.par_an)} par an`}</div>{s.frequence === 'annuel' && <div className="muted small">{fmtEur(s.par_mois, 2)} par mois</div>}</div>
                   {!DEMO && <button className="class-btn" onClick={() => ignorer(s.cle, true)} aria-label={`Retirer ${s.nom} de la liste`}>Retirer</button>}
                 </div>))}
             </section>)
@@ -64,7 +69,8 @@ export default function Abonnements() {
               <div key={s.cle} className="sub-row">
                 <i style={{ background: 'var(--text-2)' }} />
                 <div className="sub-main"><b>{s.nom}</b>
-                  <div className="muted small">Payé le {fmtDate(s.date)}, {s.compte}. Si c'est annuel : prochain vers le {fmtDate(s.si_annuel)}</div></div>
+                  <div className="muted small">Payé le {fmtDate(s.date)}, {s.compte}. Si c'est annuel : prochain vers le {fmtDate(s.si_annuel)}</div>
+                  {!DEMO && <button className="class-btn" onClick={() => annuel(s.cle, true)} aria-label={`Compter ${s.nom} comme abonnement annuel`}>C'est annuel</button>}</div>
                 <div className="sub-amount"><div className="num" style={{ fontWeight: 650 }}>{fmtEur(s.montant, 2)}</div></div>
                 {!DEMO && <button className="class-btn" onClick={() => ignorer(s.cle, true)} aria-label={`Retirer ${s.nom} de la liste`}>Retirer</button>}
               </div>))}

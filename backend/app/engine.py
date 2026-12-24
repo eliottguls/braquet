@@ -1435,6 +1435,7 @@ class Engine:
     owner: frozenset = frozenset()          # prénom et nom du titulaire, pour reconnaître ses propres virements
     banques_vides: list = []                # banques reliées qui n'ont transmis aucun compte
     abos_ignores: frozenset = frozenset()
+    annuels: frozenset = frozenset()        # services payés une fois, déclarés annuels
     cible: dict = {}                        # classe -> part visée (0 à 1)
     strategie: dict = {}                    # règles d'investissement choisies dans l'app
     plan: dict = {}                         # revenus, dépenses et prime réglés dans les jauges
@@ -1453,6 +1454,10 @@ class Engine:
         df = self._with_nature(df)
         df = df[~((df["nature"] == "interne") & (df["montant"] > 0))]   # virement à soi-même : montré une fois, au départ
         out = recurrents.detect(df, self.today, self.abos_ignores)
+        if self.annuels:
+            once = recurrents.seen_once(df, self.today, {r["cle"] for r in out}, self.abos_ignores)
+            out = sorted(out + [recurrents.as_yearly(x, self.today) for x in once if x["cle"] in self.annuels],
+                         key=lambda r: (r["type"] != "abonnement", -r["par_mois"]))
         return [{**r, "nom": self.noms.get(r["cle"], r["nom"])} for r in out]
 
     def label_name(self, lib: str) -> str:
@@ -1476,7 +1481,7 @@ class Engine:
         return {"comptes": [{"id": i, "nom": nom(i), "operations": int(x["count"]), "depuis": iso(x["min"])} for i, x in sorted(vus.items())]
                 + [{"id": a.id, "nom": a.nom, "operations": 0, "depuis": None} for a in self.accounts.values() if a.type == "Compte courant" and a.id not in vus],
                 "banques_vides": self.banques_vides,
-                "vus_une_fois": [{**x, "nom": self.noms.get(x["cle"], x["nom"]), "date": iso(x["date"]), "si_annuel": iso(x["si_annuel"]), "compte": nom(x["id_compte"])}
+                "vus_une_fois": [{**{k: v for k, v in x.items() if k != "categorie"}, "nom": self.noms.get(x["cle"], x["nom"]), "date": iso(x["date"]), "si_annuel": iso(x["si_annuel"]), "compte": nom(x["id_compte"])}
                                  for x in recurrents.seen_once(mv, self.today, {r["cle"] for r in subs}, self.abos_ignores)] if len(mv) else [],
                 "mois": mois, "aujourdhui": iso(self.today),
                 "par_mois": _r(sum(r["par_mois"] for r in abos)), "par_an": _r(sum(r["par_an"] for r in abos)),

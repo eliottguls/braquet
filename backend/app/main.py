@@ -93,6 +93,7 @@ def engine() -> Engine:
             e.strategie = conf.get("strategie", {})
             e.plan = conf.get("plan", {})
             e.abos_ignores = frozenset(conf.get("abonnements_ignores", []))
+            e.annuels = frozenset(conf.get("abonnements_annuels", []))
             _cache["engine"] = e
             _cache["key"] = key
         return _cache["engine"]
@@ -600,6 +601,23 @@ def subscription_ignore(body: IgnoreBody):
     conf = db.read_settings()
     cur = [k for k in conf.get("abonnements_ignores", []) if k != body.cle]
     conf["abonnements_ignores"] = cur + ([body.cle] if body.ignorer else [])
+    db.write_settings(conf)
+    with _lock:
+        _cache["key"] = None
+    return {"ok": True}
+
+
+class AnnuelBody(BaseModel):
+    cle: str
+    annuel: bool = True
+
+
+@app.post("/api/abonnements/annuel")
+def subscription_yearly(body: AnnuelBody):
+    """Un service payé une seule fois est annuel : il compte alors parmi les abonnements, ramené au mois."""
+    conf = db.read_settings()
+    cur = [k for k in conf.get("abonnements_annuels", []) if k != body.cle]
+    conf["abonnements_annuels"] = cur + ([body.cle] if body.annuel else [])
     db.write_settings(conf)
     with _lock:
         _cache["key"] = None
