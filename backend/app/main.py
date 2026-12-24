@@ -651,6 +651,11 @@ def insights():
     return engine().insights()
 
 
+@app.get("/api/economies")
+def savings_leads():
+    return engine().savings_leads()
+
+
 @app.get("/api/performance-mensuelle")
 def monthly_performance():
     return engine().monthly_performance()

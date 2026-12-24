@@ -6,7 +6,7 @@ import { Montant, Empty, ErrorBox, Repli, Skeleton } from '../components/ui.jsx'
 import { BudgetSankey, TrendBars } from '../components/charts.jsx'
 
 export function BudgetTabs() {
-  return <nav className="chips" aria-label="Budget">{[['/budget', 'Dépenses'], ['/abonnements', 'Abonnements']].map(([to, l]) => <NavLink key={to} to={to} className={({ isActive }) => 'chip' + (isActive ? ' on' : '')}>{l}</NavLink>)}</nav>
+  return <nav className="chips" aria-label="Budget">{[['/budget', 'Dépenses'], ['/abonnements', 'Abonnements'], ['/economies', 'Économies']].map(([to, l]) => <NavLink key={to} to={to} className={({ isActive }) => 'chip' + (isActive ? ' on' : '')}>{l}</NavLink>)}</nav>
 }
 
 const nomMois = (m, annee = true) => fmtDate(m + '-01', { month: 'long', ...(annee ? { year: 'numeric' } : {}) })

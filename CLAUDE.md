@@ -25,7 +25,7 @@ App locale perso de suivi de patrimoine, inspirée de Finary, alimentée par les
 - Ne jamais versionner `data/` (données personnelles).
 
 ## Règles d'affichage
-- Navigation : Synthèse, Patrimoine, Budget (avec Abonnements), Placements (/analyse), Projets (/objectifs), Banques et réglages. Style commun à la fin de styles.css.
+- Navigation : Synthèse, Patrimoine, Budget (avec Abonnements et Économies), Placements (/analyse), Projets (/objectifs), Banques et réglages. Style commun à la fin de styles.css.
 - Patrimoine passé : soldes recalculés à partir des mouvements (`_balance_history`) ; le solde du jour reste celui de la banque. La courbe remonte au plus ancien mouvement connu ; un compte repris en route garde sa valeur de `reprise_au` avant cette date (signalé à l'écran), et aucune performance n'est calculée avant `inv_start`.
 - Virements entre ses propres comptes : `recurrents.own_transfer`, jamais des dépenses. Abonnements, calendrier et prévision : `recurrents.py`.
 - Français simple, période toujours précisée, zones tactiles de 44 px, API en `no-store`.
@@ -41,6 +41,7 @@ App locale perso de suivi de patrimoine, inspirée de Finary, alimentée par les
 - Stratégie (`/strategie`, `engine.strategy`) : une poche est un projet avec une part en Bourse voulue (`bourse`, `securiser`, `placements`). L'utilisateur choisit ses règles (`settings.json`, `strategie`), l'app les applique et montre leurs conséquences (`pocket_odds`) ; jamais de conseil de placement ni de part suggérée.
 - Jauges (`/jauges`, `app/poches.py`, `/api/poches`) : montant, date et versement liés, recalcul en direct par `/api/poches/calcul`, qui n'écrit rien ; seul « Enregistrer » modifie `projets` et `plan` dans `settings.json`. `ailleurs` = argent d'une poche hors de Braquet : compte pour le montant visé, jamais pour la part en Bourse ni les soldes.
 - Soldes saisis à la main (`app/soldes.py`, `/api/soldes`, Patrimoine > Soldes saisis) : `saisie-soldes.csv` par compte ; copie dans `data/corbeille` avant chaque correction ou suppression.
+- Économies (`/economies`, `app/economies.py`, `/api/economies`) : 12 derniers mois complets ; chaque dépense compte dans une seule piste, sans vacances, projets suivis ni achats exceptionnels. Le serveur calcule le gain de chaque choix, l'écran les additionne ; l'argent qui dort reste hors du total. `LIVRET_A` : taux daté et sourcé, à revoir le 1er février et le 1er août.
 - L'Excel est facultatif.
 
 ## Prochaines étapes (V2)

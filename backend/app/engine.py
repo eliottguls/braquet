@@ -152,7 +152,7 @@ class Account:
         return self.type == "Crédit"
 
 
-from . import budget_prevu, compositions, recurrents  # noqa: E402
+from . import budget_prevu, compositions, economies, recurrents  # noqa: E402
 
 
 class Engine:
@@ -1493,6 +1493,14 @@ class Engine:
                 "evenements": [{**e, "date": iso(e["date"])} for e in ev],
                 "series": [{**{k: v for k, v in r.items() if k not in ("passes", "pas", "cycle")}, "compte": nom(r["id_compte"]), "dernier": iso(r["dernier"]),
                             "prochain": iso(r["prochain"]), "depuis": iso(r["depuis"])} for r in subs]}
+
+    def savings_leads(self) -> dict:
+        """Pistes d'économies sur les 12 derniers mois complets."""
+        df = self._budget_frame()
+        if not len(df):
+            return {"vide": True}
+        cash = sum(float(a.value.iloc[-1]) for a in self.accounts.values() if a.type == "Compte courant")
+        return economies.compute(self._with_nature(df), self.today, self.recurring(), self.label_name, {s["poste"] for s in self.suivis}, cash)
 
     def insights(self) -> dict:
         """Prévision de fin de mois et points à retenir, à partir des comptes courants."""
