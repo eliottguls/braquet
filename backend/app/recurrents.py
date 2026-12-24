@@ -31,6 +31,8 @@ def key(label: str) -> str:
     """Libellé sans date, référence ni code variable (« Spotify P4A1B196 » et « Spotify P77C0 » se rejoignent)."""
     toks = [t for t in re.split(r"[\s*#:_.'’/]+", str(label).lower()) if t and not re.search(r"\d", t)]
     k = PREFIX.sub("", " ".join(toks) + " ").strip(" -")
+    if re.search(r"\bsalaires?\b", k):        # l'employeur change l'ordre des mots d'un mois à l'autre
+        k = " ".join(sorted(set(k.split())))
     return next((s for s in SERVICES if re.match(re.escape(s) + r"(\s|$)", k)), k)
 
 
@@ -104,10 +106,10 @@ def own_transfer(label: str, owner: set[str]) -> str | None:
 def pair_transfers(rows: list[dict], known: set[str], days: int = 4) -> None:
     """Virement vu des deux côtés (même montant, deux comptes, quelques jours d'écart) : interne au départ comme à l'arrivée.
 
-    Il faut qu'un des deux côtés soit déjà reconnu, ou nomme une de ses banques (« CARTE REVOLUT 1234 »). Les lignes
-    classées par une règle (« auto » faux) ne changent pas."""
+    Il faut qu'un des deux côtés soit déjà reconnu, ou nomme une de ses banques (« CARTE REVOLUT 1234 »). Une ligne
+    classée par une règle (« auto » faux) ne change que si le libellé dit que le virement va vers soi-même (« own »)."""
     def mine(r):
-        return str(r["categorie"]).lower() in known or bool(OWN_BANK.search(r["libelle"].lower()))
+        return r.get("own") or str(r["categorie"]).lower() in known or bool(OWN_BANK.search(r["libelle"].lower()))
     out: dict[float, list[dict]] = {}
     for r in rows:
         if r["montant"] < 0:
@@ -120,7 +122,7 @@ def pair_transfers(rows: list[dict], known: set[str], days: int = 4) -> None:
         d = min(cands, key=lambda d: abs((d["date"] - a["date"]).days))
         out[round(a["montant"], 2)] = [x for x in out[round(a["montant"], 2)] if x is not d]
         for r in (a, d):
-            if r["auto"] and str(r["categorie"]).lower() not in known:
+            if (r["auto"] or a.get("own") or d.get("own")) and str(r["categorie"]).lower() not in known:
                 r["categorie"] = "Virement interne"
 
 

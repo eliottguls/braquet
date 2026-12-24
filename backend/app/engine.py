@@ -1414,20 +1414,21 @@ class Engine:
                 continue
             lib = str(r.get("libelle") or "")
             cat, sub, auto = r.get("categorie"), None, False
+            soi = recurrents.own_transfer(lib, set(self.owner))
             if cat is None or (isinstance(cat, float) and math.isnan(cat)) or not str(cat).strip():
                 low = lib.lower()
                 hit = next(((c, sc) for k, c, sc in rules if k and k in low), None)
                 bank = r.get("categorie_banque")
                 bank = str(bank).strip() if bank is not None and not (isinstance(bank, float) and math.isnan(bank)) else ""
                 auto = not hit
-                own = None if hit else recurrents.own_transfer(lib, set(self.owner))
+                own = None if hit else soi
                 if own and float(r["montant"]) > 0:
                     own = "Virement interne"       # l'arrivée ne compte pas : le départ est déjà compté
                 cat, sub = hit if hit else (own, None) if own else ((bank, None) if bank else ("À catégoriser", None))
             rows.append({"date": pd.Timestamp(r["date"]), "id_compte": r.get("id_compte"), "libelle": lib,
-                         "montant": float(r["montant"]), "categorie": cat, "sous_categorie": sub, "auto": auto})
+                         "montant": float(r["montant"]), "categorie": cat, "sous_categorie": sub, "auto": auto, "own": bool(soi)})
         recurrents.pair_transfers(rows, self.INTERNAL | self.SAVINGS)
-        df = pd.DataFrame(rows).drop(columns="auto")
+        df = pd.DataFrame(rows).drop(columns=["auto", "own"])
         df["mois"] = df["date"].dt.strftime("%Y-%m")
         return df
 

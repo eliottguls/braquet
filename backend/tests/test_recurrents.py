@@ -153,3 +153,20 @@ def test_yearly_service_paid_once_is_shown_but_not_counted():
             {"date": "2026-10-25", "id_compte": "A", "libelle": "Boulangerie", "montant": -9.0}]
     c = _engine(rows).subscription_calendar()
     assert [(x["nom"], x["montant"], x["si_annuel"]) for x in c["vus_une_fois"]] == [("Amazon Prime", 30, "2027-04-25")] and c["par_mois"] == 0
+
+
+def test_salary_words_in_another_order():
+    rows = [("2026-10-29", "VIR SOCIETE X SALAIRES ABC 10/26 1"), ("2026-11-27", "VIR SOCIETE X SALAIRES ABC 11/2026 2"),
+            ("2026-09-30", "VIR SOCIETE X ABC SALAIRES 09/26 3"), ("2026-12-23", "VIR SOCIETE X ABC SALAIRES 12/26 4")]
+    s = r.detect(frame([(d, x, 2000.0, "Revenus", "revenu") for d, x in rows]), T)
+    assert len(s) == 1 and s[0]["nom"] == "Salaire" and s[0]["prochain"] > pd.Timestamp("2027-01-15")
+
+
+def test_own_transfer_beats_a_keyword_rule_when_both_sides_are_seen():
+    rows = [{"date": "2026-11-06", "id_compte": "CMB", "libelle": "VIR INST vers REVOLUT PERSO de DUPONT GUILLAUME - Airbnb", "montant": -750.0},
+            {"date": "2026-11-05", "id_compte": "REV", "libelle": "de DUPONT GUILLAUME - Airbnb Payment from Dupont Guillaume", "montant": 750.0},
+            {"date": "2026-11-08", "id_compte": "REV", "libelle": "Airbnb * ABC", "montant": -700.0}]
+    e = _engine(rows)
+    e.t["regles"] = pd.DataFrame([{"mot_cle": "airbnb", "categorie": "Vacances"}])
+    b = e.budget("2026-11")
+    assert b["depenses"] == 700 and b["revenus"] == 0
