@@ -94,7 +94,7 @@ def engine() -> Engine:
             e.suivis = [{"categorie": p["categorie"], "poste": p["poste"], **p["suivi"]} for p in (cfg or {}).get("postes", []) if p.get("suivi")]
             e.noms = conf.get("noms", {})
             e.cible = conf.get("cible", {})
-            e.projets = conf.get("projets", [])
+            e.projets = [{**x, "date": e.prochaine(x)} for x in conf.get("projets", [])]
             e.strategie = conf.get("strategie", {})
             e.situation = conf.get("situation", {})
             e.plan = conf.get("plan", {})
@@ -823,6 +823,7 @@ class ProjetBody(BaseModel):
     bourse: float | None = None         # part en Bourse voulue, en %
     securiser: float = 0.0              # années avant la date pendant lesquelles la part en Bourse baisse
     ailleurs: float = 0.0               # argent de cette poche gardé hors de Braquet (PEE, PER…)
+    tous_les: int | None = Field(None, ge=6, le=600)    # mois entre deux achats, si la dépense revient
 
 
 def _save_projects(rows: list[dict]) -> dict:
@@ -855,7 +856,9 @@ def project_save(body: ProjetBody):
     old = next((x for x in rows if x["id"] == pid), {})
     used = {x.get("couleur") for x in rows}
     couleur = old.get("couleur") if old.get("couleur") is not None else next(k for k in range(len(rows) + 1) if k not in used)
-    garde = {k: old[k] for k in ("taux", "ferme", "pause") if k in old}      # réglés dans les jauges
+    garde = {k: old[k] for k in ("taux", "ferme", "pause", "tous_les") if k in old}      # réglés dans les jauges
+    if body.tous_les:
+        garde["tous_les"] = body.tous_les
     row = {**garde, "id": pid, "couleur": couleur, "ailleurs": body.ailleurs, "nom": nom, "cible": body.cible, "date": body.date.isoformat() if body.date else None,
            "versement": body.versement, "reserve": 0.0 if body.comptes else body.reserve, "comptes": body.comptes,
            "placements": 0.0 if body.comptes else body.placements, "bourse": body.bourse, "securiser": body.securiser}
@@ -946,6 +949,7 @@ class PocheBody(BaseModel):
     taux: float = Field(0, ge=0, le=15)
     ferme: bool = False
     pause: bool = False
+    tous_les: int | None = Field(None, ge=6, le=poches.LIMITE)
 
 
 class PlanBody(BaseModel):
@@ -999,7 +1003,7 @@ def pockets_save(body: PlanBody):
     out = []
     for p in plan["poches"]:
         x = {**rows[p["id"]], "cible": round(p["cible"], 2), "versement": round(p["versement"], 2), "date": _fin_de_mois(e.today, p["mois"]),
-             "ferme": p["ferme"], "pause": p["pause"]}
+             "ferme": p["ferme"], "pause": p["pause"], "tous_les": p["tous_les"]}
         if not p["taux_auto"]:
             x["taux"] = p["taux"]
         out.append(x)

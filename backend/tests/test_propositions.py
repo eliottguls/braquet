@@ -73,3 +73,11 @@ def test_engine_gathers_accounts_pockets_and_budget():
     s = e.investment_scenarios()["scenarios"][0]
     assert (s["a_placer"], s["total"], s["capacite"]) == (2000, 3000, 1000)
     assert build([]).investment_scenarios()["vide"]
+
+
+def test_repeating_expense_is_saved_monthly_and_leaves_the_cash_to_other_goals():
+    d = donnees()
+    d["poches"].append({"id": "b", "nom": "Vélo", "cible": 4000.0, "date": "2032-07-01", "mois": 78, "bourse": 0.0, "ailleurs": 0.0, "ferme": False, "tous_les": 78})
+    for s in P.calculer(d, None)["scenarios"]:
+        v = next(p for p in s["poches"] if p["nom"] == "Vélo")
+        assert v["ajout"] == 0 and 35 < v["versement"] < 60

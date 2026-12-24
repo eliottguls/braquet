@@ -19,7 +19,7 @@ const bornes = (s) => Object.fromEntries(s.poches.map((p) => {
 
 const corps = (s) => ({
   salaire: s.salaire, depenses: s.depenses, prime: s.prime, prime_mois: s.prime_mois, prime_poche: s.prime_poche, reste_poche: s.reste_poche,
-  poches: s.poches.map(({ id, cible, mois, versement, taux, ferme, pause }) => ({ id, cible, mois, versement, taux, ferme, pause })),
+  poches: s.poches.map(({ id, cible, mois, versement, taux, ferme, pause, tous_les }) => ({ id, cible, mois, versement, taux, ferme, pause, tous_les })),
 })
 
 export default function Jauges() {
@@ -128,6 +128,9 @@ export default function Jauges() {
               <Jauge id={`m-${p.id}`} label="Date visée" v={p.mois} b={lim[p.id].mois} texte={`${quand(s, p.mois)}, dans ${duree(p.mois)}`} set={(v) => poche(p.id, 'mois', v)} />
               <Jauge id={`v-${p.id}`} label="Versement par mois" v={p.versement} b={lim[p.id].versement} set={(v) => poche(p.id, 'versement', v)} />
               <Resultat s={s} p={p} />
+              {!p.ferme && <><label className="radio"><input type="checkbox" checked={!!p.tous_les} onChange={(e) => poche(p.id, 'tous_les', e.target.checked ? Math.max(12, p.mois) : null)} />Cette dépense revient</label>
+                {p.tous_les && <><Jauge id={`r-${p.id}`} label="Elle revient" v={p.tous_les} b={[6, 180, 6]} texte={`tous les ${duree(p.tous_les)}`} set={(v) => poche(p.id, 'tous_les', v)} />
+                  <p className="muted small">Après chaque achat, la poche repart de zéro : {fmtEur(p.suite)} par mois ensuite.</p></>}</>}
               <Plus titre={`Déjà ${fmtEur(p.debut)} de côté, ${fmtPct(p.taux, false)} par an`}>
                 <div className="champs">
                   {p.taux_auto ? <p className="muted small">Rendement calculé avec la part en Bourse que tu as choisie dans Stratégie.</p>

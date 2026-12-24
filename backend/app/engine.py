@@ -986,6 +986,15 @@ class Engine:
         d = pd.Timestamp(date)
         return max(0, (d.year - today.year) * 12 + d.month - today.month)
 
+    def prochaine(self, x: dict) -> str | None:
+        """Date d'une poche ; si la dépense revient, une date passée avance jusqu'à la prochaine."""
+        if not x.get("date") or not x.get("tous_les"):
+            return x.get("date")
+        d, k = pd.Timestamp(x["date"]), 0
+        while d + pd.DateOffset(months=k) <= self.today:
+            k += int(x["tous_les"])
+        return (d + pd.DateOffset(months=k)).date().isoformat()
+
     @staticmethod
     def _part_at(part: float, months_left, secure_years: float):
         """Part en Bourse à n mois de la date : elle baisse régulièrement jusqu'à 0 pendant les dernières années choisies."""
@@ -1023,7 +1032,7 @@ class Engine:
             v = float(x.get("versement") or 0)
             rows.append({"id": x["id"], "nom": x["nom"], "debut": _r(now), "cible": float(x.get("cible") or max(1000.0, round(now + v * n))), "mois": min(n, 600),
                          "versement": v, "taux": _r(self._pocket_rate(x) * 100), "taux_auto": x.get("bourse") is not None,
-                         "couleur": x.get("couleur"), "ferme": bool(x.get("ferme")), "pause": bool(x.get("pause")), "regle": bool(x.get("cible") and x.get("date"))})
+                         "couleur": x.get("couleur"), "ferme": bool(x.get("ferme")), "pause": bool(x.get("pause")), "tous_les": x.get("tous_les"), "regle": bool(x.get("cible") and x.get("date"))})
         ids = {r["id"] for r in rows}
         return {"salaire": _r(sal), "depenses": _r(dep), "mesure": c.get("salaire") is None, "prime": float(c.get("prime") or 0), "prime_mois": int(c.get("prime_mois") or 6),
                 "prime_poche": c.get("prime_poche") if c.get("prime_poche") in ids else None, "reste_poche": c.get("reste_poche") if c.get("reste_poche") in ids else None,
@@ -1166,7 +1175,7 @@ class Engine:
         for x in self.projets:
             _, stock = self._pocket_money(x)
             poches.append({"id": x["id"], "nom": x["nom"], "cible": float(x["cible"]) if x.get("cible") else None, "date": x.get("date"), "couleur": x.get("couleur"),
-                           "mois": self._months_to(self.today, x.get("date")), "bourse": stock, "ailleurs": float(x.get("ailleurs") or 0), "ferme": bool(x.get("ferme"))})
+                           "mois": self._months_to(self.today, x.get("date")), "bourse": stock, "ailleurs": float(x.get("ailleurs") or 0), "ferme": bool(x.get("ferme")), "tous_les": x.get("tous_les")})
         dep = c.get("depenses") if c.get("depenses") is not None else max(0.0, hab["depenses"] or 0.0)
         capacite = float(c["salaire"]) - float(dep) if c.get("salaire") is not None else float(hab["epargne"] or 0.0)
         suivis = self._suivis(self._budget_frame()) if self.suivis else []

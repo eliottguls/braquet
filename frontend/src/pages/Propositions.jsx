@@ -8,6 +8,7 @@ const COUL = { courant: '#6f6f6f', livrets: '#5cc9b5', fonds_euros: '#e8b94f', o
 const STATUT = { oui: 'Utilisé', option: 'Possible', non: 'Pas retenu', ferme: 'Pas ouvert à toi' }
 const pct = (v) => `${fmtNum(v)} %`
 const chance = (v) => (v >= 99.5 ? 'plus de 99 %' : v < 0.5 ? 'moins de 1 %' : `${v} %`)
+const fmtDuree = (n) => (n % 12 ? `${(n / 12).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} ans` : n === 12 ? 'ans' : `${n / 12} ans`)
 const duree = (n) => (n == null ? 'Sans date' : n < 24 ? `Dans ${n} mois` : `Dans ${Math.round(n / 12)} ans`)
 const OPTIONS = [['or', 'Or', '5 % pour les objectifs à 8 ans ou plus'], ['scpi', 'Immobilier (SCPI)', '10 % pour les objectifs à 10 ans ou plus'],
   ['paris', 'Paris ciblés', '10 % en Nasdaq, émergents, petites entreprises ou secteurs, à 10 ans ou plus'], ['crypto', 'Cryptomonnaies', '2 % pour les objectifs à 10 ans ou plus']]
@@ -49,7 +50,7 @@ function Objectif({ p }) {
     <section className="card eco">
       <div className="eco-haut"><h2 className="projet-nom"><i style={{ background: colorOf('poche', `projet-${p.id}`, { couleur: p.couleur }) }} />{p.nom}</h2>
         {p.cible && <span className="num">{fmtEur(p.cible)}</span>}</div>
-      <p className="muted">{duree(p.mois)}{p.date && `, ${fmtDate(p.date, { month: 'long', year: 'numeric' })}`}</p>
+      <p className="muted">{duree(p.mois)}{p.date && `, ${fmtDate(p.date, { month: 'long', year: 'numeric' })}`}{p.tous_les && `, puis tous les ${fmtDuree(p.tous_les)}`}</p>
       <p>{p.deja > 0 && <>Déjà placé : {fmtEur(p.deja)}. </>}{p.ajout >= 1 ? <>Tu y mets <b>{fmtEur(p.ajout)}</b> maintenant</> : 'Rien à y mettre maintenant'}{p.versement >= 1 ? <>{p.ajout >= 1 ? ' puis' : ', mais'} <b>{fmtEur(p.versement)}</b> par mois.</> : p.fait ? '. Le montant est atteint.' : '.'}</p>
       <div className="jauge" role="img" aria-label={`${p.part_actions} % en Bourse`}><i style={{ width: `${p.part_actions}%` }} /></div>
       <p><b>{pct(p.part_actions)}</b> en Bourse. {p.pourquoi}</p>

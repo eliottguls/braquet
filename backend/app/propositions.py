@@ -172,7 +172,7 @@ def scenario(profil: str, d: dict, sit: dict, hyp: dict) -> dict:
 
     # objectifs : du plus proche au plus lointain, ceux sans date ou à date fixe en dernier
     ordre = sorted(d["poches"], key=lambda p: (p["ferme"] or p["mois"] is None or not p["cible"], p["mois"] or 9999))
-    long = next((p for p in reversed(ordre) if p["ferme"]), ordre[-1] if ordre else None)
+    long = next((p for p in reversed(ordre) if p["ferme"]), next((p for p in reversed(ordre) if not p.get("tous_les")), ordre[-1] if ordre else None))
     lignes = []
     for p in ordre:
         ob = PROFILS[profil]["obligations"] if (p["mois"] or 240) >= 36 else 0.0
@@ -181,6 +181,8 @@ def scenario(profil: str, d: dict, sit: dict, hyp: dict) -> dict:
         taux = _moyen(profil, sit, mois, hyp["fonds_euros"][0], ob, hyp)
         if p is long:
             x = 0.0                               # reçoit le reste, à la fin
+        elif p.get("tous_les"):                   # dépense qui revient : préparée mois après mois, pas prise sur l'argent des autres objectifs
+            x = prendre((p["cible"] or 0) * max(0.0, 1 - mois / p["tous_les"]) - deja)
         else:                                     # assez pour atteindre le montant sans nouveau versement
             x = prendre((p["cible"] or 0) / (1 + taux / 100) ** (mois / 12) - deja) if mois >= 36 else prendre((p["cible"] or 0) - deja)
         lignes.append({"p": p, "x": x, "mois": mois, "ob": ob, "taux": taux})
@@ -270,7 +272,7 @@ def scenario(profil: str, d: dict, sit: dict, hyp: dict) -> dict:
         ob = q["ob"] * (1 - au_livrets)
         sim = simuler(profil, sit, total, q["v"], min(q["mois"], 600), taux_sur, ob, p["cible"], hyp) if q["mois"] else None
         fait = bool(p["cible"] and total >= p["cible"] - 0.5)
-        poches.append({"id": p["id"], "nom": p["nom"], "date": p["date"], "mois": p["mois"], "cible": p["cible"], "couleur": p.get("couleur"), "deja": round(p["bourse"] + p["ailleurs"], 2),
+        poches.append({"id": p["id"], "nom": p["nom"], "date": p["date"], "mois": p["mois"], "cible": p["cible"], "tous_les": p.get("tous_les"), "couleur": p.get("couleur"), "deja": round(p["bourse"] + p["ailleurs"], 2),
                        "ajout": round(q["x"], 2), "depart": round(total, 2), "versement": round(q["v"], 2), "part_actions": round(parts["actions"] * 100),
                        "besoin": round(q["need"], 2), "manque": round(max(0.0, q["need"] - q["v"]), 2) if p is not long else 0.0, "fait": fait, "resultat": sim, "pourquoi": _pourquoi(p, ans, parts, profil)})
 
@@ -300,10 +302,10 @@ def _pourquoi(p: dict, ans: float, parts: dict, profil: str) -> str:
     if ans < 3:
         return "Moins de 3 ans : pas de Bourse, une baisse n'aurait pas le temps de se rattraper."
     if parts["actions"] < 0.005:
-        return f"{ans:.0f} ans, c'est encore court pour ce profil : pas de Bourse."
+        return f"{int(ans + 0.5)} ans, c'est encore court pour ce profil : pas de Bourse."
     if ans < 15:
-        return f"{ans:.0f} ans : une part en Bourse, qui baisse chaque année jusqu'à zéro à l'approche de la date."
-    return f"{ans:.0f} ans : c'est l'argent qui a le plus de temps pour traverser les baisses."
+        return f"{int(ans + 0.5)} ans : une part en Bourse, qui baisse chaque année jusqu'à zéro à l'approche de la date."
+    return f"{int(ans + 0.5)} ans : c'est l'argent qui a le plus de temps pour traverser les baisses."
 
 
 def catalogue(d: dict, sit: dict, scenarios: list[dict]) -> list[dict]:
