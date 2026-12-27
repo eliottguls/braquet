@@ -730,7 +730,8 @@ class Engine:
         for cat in sorted(groups, key=lambda c: CATEGORY_ORDER.index(c) if c in CATEGORY_ORDER else 99):
             rows = sorted(groups[cat], key=lambda r: -abs(r["valeur"] or 0))
             out.append({"categorie": cat, "total": _r(sum(r["valeur"] or 0 for r in rows)), "comptes": rows})
-        return {"periode": period, "debut": s.date().isoformat(), "groupes": out}
+        net = self.accounts_for_view("net")
+        return {"periode": period, "debut": s.date().isoformat(), "total": _r(float(self.total_series(net).iloc[-1])) if net else 0.0, "groupes": out}
 
     def _position_row(self, isin: str, qty: float, cost: float, s: pd.Timestamp, holders: list[dict]) -> dict:
         sup = self.supports.get(isin) or {}
@@ -772,7 +773,8 @@ class Engine:
             out.append({"classe": k, "total": _r(tot), "variation_periode": _r(var),
                         "variation_periode_pct": _r(var / (tot - var) * 100) if abs(tot - var) > 0.005 else None,
                         "positions": rs})
-        return {"periode": period, "debut": s.date().isoformat(), "groupes": out}
+        net = self.accounts_for_view("net")
+        return {"periode": period, "debut": s.date().isoformat(), "total": _r(float(self.total_series(net).iloc[-1])) if net else 0.0, "groupes": out}
 
     def account_detail(self, account_id: str, period: str) -> dict | None:
         a = self.accounts.get(account_id)

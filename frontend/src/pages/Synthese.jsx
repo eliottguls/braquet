@@ -26,7 +26,7 @@ export default function Synthese() {
   const avoirs = cats.filter((x) => !x.passif && x.valeur > 0)
   const total = avoirs.reduce((t, x) => t + x.valeur, 0)
   return (
-    <div className={'home' + (loading ? ' loading' : '')}>
+    <div className={'home accueil' + (loading ? ' loading' : '')}>
       <section className="home-main" aria-label={VIEWS[view]}>
         <Menu options={VIEWS} value={view} onChange={setView} label="Vue du patrimoine" />
         <Montant as="h1" id="patrimoine" className="big num" value={d.total} />
@@ -73,7 +73,7 @@ export default function Synthese() {
         {d.objectifs.length > 0 && <Link to="/objectifs" className="card tap">
           <h2>Tes projets</h2>
           {d.objectifs.map((g) => (
-            <div key={g.poche} style={{ marginBottom: 10 }}>
+            <div key={g.poche} style={{ marginBottom: 8 }}>
               <div className="spread"><span>{g.nom}</span><span className="muted num">{g.progression != null ? `${Math.round(g.progression)} %` : 'Sans cible'}</span></div>
               <Ticks pct={g.progression} n={36} />
             </div>))}

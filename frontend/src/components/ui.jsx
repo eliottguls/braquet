@@ -95,7 +95,7 @@ export function Skeleton({ hero }) {
   return (
     <div aria-busy="true" aria-label="Chargement">
       <div className="sk" style={{ width: 150, height: 20 }} />
-      <div className="sk" style={{ width: hero ? 260 : 200, height: hero ? 56 : 34, margin: '14px 0 24px' }} />
+      <div className="sk" style={{ width: hero ? 260 : 200, height: hero ? 56 : 34, margin: '16px 0 24px' }} />
       <div className="sk" style={{ height: 260 }} /><div className="sk" style={{ height: 160, marginTop: 16 }} />
     </div>
   )
@@ -105,7 +105,7 @@ export function Delta({ value, pct, dec = 0 }) {
   const t = tone(value ?? pct)
   const arrow = t === 'up' ? '▲' : t === 'down' ? '▼' : ''
   return (
-    <span className="row" style={{ gap: 6 }}>
+    <span className="row" style={{ gap: 8 }}>
       {value != null && <span className={'pill ' + t}>{arrow} {fmtSigned(value, dec)}</span>}
       {pct != null && <span className={'pill ' + tone(pct)}>{fmtPct(pct)}</span>}
     </span>
@@ -164,7 +164,7 @@ export function Repli({ titre, texte, children }) {
   return (
     <section className="card">
       <button className="fold" aria-expanded={open} onClick={() => setOpen(!open)}><span className="grow"><b>{titre}</b><small>{texte}</small></span><span aria-hidden="true">{open ? '−' : '+'}</span></button>
-      {open && <div style={{ marginTop: 14 }}>{children}</div>}
+      {open && <div style={{ marginTop: 16 }}>{children}</div>}
     </section>
   )
 }

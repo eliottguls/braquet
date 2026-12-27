@@ -20,7 +20,8 @@ App locale perso de suivi de patrimoine, inspirée de Finary, alimentée par les
 - Les calculs vivent dans `engine.py`, jamais dans le front. Chaque nouveau calcul a un test dans `backend/tests`.
 - L'Excel est la source de vérité : un import remplace tout, et rien n'est écrit tant qu'il reste une erreur.
 - Montants des Opérations toujours positifs, le type donne le sens. PRU au coût moyen pondéré.
-- Charte proche de Finary, à la demande de l'utilisateur : fond noir, halo violet en haut, cartes #0f1012, accent pêche (#f1c086), barres en traits fins. Le nom et le logo restent ceux de Braquet ; aucun fichier de Finary. Polices auto-hébergées : Inter pour le texte, Archivo large et léger (`--chiffre`) pour les grands montants.
+- Charte proche de Finary, à la demande de l'utilisateur : fond noir, accent pêche (#f1c086), barres en traits fins. Le nom et le logo restent ceux de Braquet ; aucun fichier de Finary. Polices auto-hébergées : Inter pour le texte, Archivo large et léger (`--chiffre`) pour les grands montants.
+- Présentation (fin de `styles.css`), à respecter partout : le chiffre utile en premier (`.big` ou `.hero`, puis `.origin`) ; quatre tailles de texte seulement, `--t1` à `--t4`, jamais une taille en dur ; espacements sur la grille de 8 px (4 et 12 permis) ; décor bord à bord en haut de page (`Decor.jsx`, grand sur la Synthèse), dont la lumière suit l'heure de l'appareil ; cartes en verre (`--verre`). Le décor reste sombre : texte à 4,5:1 au moins aux quatre lumières.
 - Mouvement : `Montant` (chiffre qui défile), `Choix` (pastille qui glisse), `Menu`, `anim()` dans `charts.jsx`, fin de `styles.css`. Pas de rebond ni de boucle ; tout s'arrête avec `prefers-reduced-motion` (`calme()`).
 - Une couleur par entité (classe, poche, catégorie) via `colorOf` dans `lib.js`, jamais selon le rang.
 - Ne jamais versionner `data/` (données personnelles).

@@ -26,9 +26,9 @@ export default function Regles({ s, done }) {
       <p className="muted small">{s.depenses != null ? `Tu dépenses en moyenne ${fmtEur(s.depenses)} par mois. ` : ''}La réserve se compte sur l'argent sans poche. Pour le taux, mets celui de ton livret.</p>
       {s.lignes.length > 0 && <fieldset><legend>Répartition voulue de ta partie Bourse</legend>
         {s.lignes.map((l) => <div key={l.isin} className="spread cible"><label htmlFor={`l-${l.isin}`}>{l.nom} <span className="muted small">aujourd'hui {pct(l.part || 0)}</span></label>
-          <span className="row" style={{ gap: 6 }}><input id={`l-${l.isin}`} className="input num" inputMode="decimal" style={{ width: 76, textAlign: 'right' }} placeholder="0" value={v.lignes[l.isin]} onChange={(e) => setV({ ...v, lignes: { ...v.lignes, [l.isin]: e.target.value } })} /> %</span></div>)}
+          <span className="row" style={{ gap: 8 }}><input id={`l-${l.isin}`} className="input num" inputMode="decimal" style={{ width: 76, textAlign: 'right' }} placeholder="0" value={v.lignes[l.isin]} onChange={(e) => setV({ ...v, lignes: { ...v.lignes, [l.isin]: e.target.value } })} /> %</span></div>)}
         <p className="muted small">Total : {tot.toLocaleString('fr-FR')} % sur 100. Laisse vide pour ne pas suivre cette règle.</p></fieldset>}
-      <label style={{ display: 'grid', gap: 6 }}>Mes principes, avec mes mots<textarea className="input" rows={3} maxLength={2000} placeholder="Par exemple : je ne vends pas quand ça baisse." value={v.notes} onChange={set('notes')} /></label>
+      <label style={{ display: 'grid', gap: 8 }}>Mes principes, avec mes mots<textarea className="input" rows={3} maxLength={2000} placeholder="Par exemple : je ne vends pas quand ça baisse." value={v.notes} onChange={set('notes')} /></label>
       <ErrorBox error={err} />
       <button className="btn primary" style={{ marginTop: 12 }} disabled={tot > 0 && Math.abs(tot - 100) > 0.5}>Enregistrer mes règles</button>
     </form>

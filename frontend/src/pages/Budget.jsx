@@ -65,7 +65,7 @@ export default function Budget() {
             <div><dt>Mis de côté</dt><dd className="num">{fmtEur(b.epargne || 0)}</dd></div>
             <div><dt>{b.restant >= 0 ? 'Il reste' : p?.meme_date ? 'Solde du mois à ce jour' : 'Il manque'}</dt><dd className="num">{fmtEur(b.restant < 0 && !p?.meme_date ? -b.restant : b.restant)}</dd></div>
           </dl>
-          <h2 style={{ marginTop: 28 }}>Où part ton argent</h2>
+          <h2 style={{ marginTop: 32 }}>Où part ton argent</h2>
           {b.categories.map((x) => (
             <button key={x.nom} className={'cat-row' + (cat === x.nom ? ' on' : '')} aria-pressed={cat === x.nom} onClick={() => setCat(cat === x.nom ? null : x.nom)}>
               <span className="spread"><b>{NOM(x.nom)}</b><b className="num">{fmtEur(x.valeur)}</b></span>
@@ -90,14 +90,14 @@ export default function Budget() {
           {b.investi?.map((s) => <Investi key={s.poste} s={s} />)}
           {b.suivis?.map((s) => <Suivi key={s.categorie + s.poste} s={s} fait={fait} />)}
           {encours && <section className="card"><h2>Fin de mois estimée</h2><Montant as="div" id="fin-mois" className="mid num" value={c.solde_fin_mois} />
-            <div style={{ marginTop: 8 }}>{[['Sur tes comptes courants', c.solde], ['Revenus attendus', c.entrees_prevues], ['Paiements réguliers', -c.sorties_prevues], [`Dépenses courantes, ${c.jours_restants} j`, -c.depenses_courantes]].filter(([, v]) => Math.abs(v) > 0.5).map(([l, v]) => <div key={l} className="spread small" style={{ padding: '5px 0' }}><span className="muted">{l}</span><span className="num">{fmtEur(v)}</span></div>)}</div>
+            <div style={{ marginTop: 8 }}>{[['Sur tes comptes courants', c.solde], ['Revenus attendus', c.entrees_prevues], ['Paiements réguliers', -c.sorties_prevues], [`Dépenses courantes, ${c.jours_restants} j`, -c.depenses_courantes]].filter(([, v]) => Math.abs(v) > 0.5).map(([l, v]) => <div key={l} className="spread small" style={{ padding: '4px 0' }}><span className="muted">{l}</span><span className="num">{fmtEur(v)}</span></div>)}</div>
             <small>Estimation d'après tes 6 derniers mois.</small></section>}
           {!DEMO && b.a_classer.length > 0 && <AClasser b={b} fait={fait} />}
           <Link to="/abonnements" className="card tap"><h2>Abonnements et factures</h2><div className="mid num">{fmtEur(b.abonnements_total, 2)}</div><small>par mois, {b.abonnements.length} paiement{b.abonnements.length > 1 ? 's réguliers' : ' régulier'}</small><span className="link">Voir le calendrier</span></Link>
         </aside>
       </div>
 
-      <div className="stack" style={{ marginTop: 28 }}>
+      <div className="stack" style={{ marginTop: 32 }}>
         {!DEMO && <Repli titre="Prévu et réel" texte="Ton budget pour chaque poste, par lieu de vie"><PrevuReel key={tour} mois={b.mois} nu /></Repli>}
         <Repli titre="Du revenu aux dépenses" texte={`Le trajet de ton argent en ${nomMois(b.mois)}`}><BudgetSankey data={b.flux} /></Repli>
         <Repli titre="Sur 12 mois" texte="Reçu, dépensé et mis de côté"><TrendBars data={b.tendance} /></Repli>
@@ -130,7 +130,7 @@ function Investi({ s }) {
       <h2>{s.poste}</h2>
       <Montant as="div" id={`investi-${s.poste}`} className="mid num" value={s.difference} />
       <small>{fmtEur(s.vendu)} vendus, {fmtEur(s.achete)} achetés depuis le {fmtDate(s.depuis)}. Ce qui n'est pas encore revendu compte en moins.</small>
-      <div style={{ marginTop: 10 }}>{vus.map((p, i) => <div key={i} className="spread small" style={{ padding: '5px 0' }}><span><span className="muted">{fmtDate(p.date, { day: 'numeric', month: 'short' })}</span> {p.nom}</span><span className={'num' + (p.montant > 0 ? ' up' : '')}>{p.montant > 0 ? '+' : ''}{fmtEur(p.montant, 2)}</span></div>)}
+      <div style={{ marginTop: 8 }}>{vus.map((p, i) => <div key={i} className="spread small" style={{ padding: '4px 0' }}><span><span className="muted">{fmtDate(p.date, { day: 'numeric', month: 'short' })}</span> {p.nom}</span><span className={'num' + (p.montant > 0 ? ' up' : '')}>{p.montant > 0 ? '+' : ''}{fmtEur(p.montant, 2)}</span></div>)}
         {vus.length < s.operations.length && <button className="link plain" onClick={() => setTout(true)}>Voir les {s.operations.length} opérations</button>}</div>
       {!DEMO && <Link to="/mouvements" className="link">Ajouter des paiements</Link>}
     </section>
@@ -161,12 +161,12 @@ function Suivi({ s, fait }) {
       {s.budget ? <><span className="cat-bar"><i style={{ width: `${pct}%`, background: colorOf('budget', s.categorie) }} /></span>
         <small className="num">{s.reste >= 0 ? `Reste ${fmtEur(s.reste)}` : `Dépassé de ${fmtEur(-s.reste)}`} sur un budget de {fmtEur(s.budget)}</small></>
         : <small>Pas encore de budget total.</small>}
-      <div style={{ marginTop: 10 }}>
-        {vus.map((p, i) => <div key={i} className="spread small" style={{ padding: '5px 0' }}><span><span className="muted">{fmtDate(p.date, { day: 'numeric', month: 'short' })}</span> {p.nom}</span><span className="num">{fmtEur(p.montant, 2)}</span></div>)}
-        {s.hors_comptes > 0 && <div className="spread small" style={{ padding: '5px 0' }}><span>Payé hors de tes comptes, en espèces par exemple</span><span className="num">{fmtEur(s.hors_comptes, 2)}</span></div>}
+      <div style={{ marginTop: 8 }}>
+        {vus.map((p, i) => <div key={i} className="spread small" style={{ padding: '4px 0' }}><span><span className="muted">{fmtDate(p.date, { day: 'numeric', month: 'short' })}</span> {p.nom}</span><span className="num">{fmtEur(p.montant, 2)}</span></div>)}
+        {s.hors_comptes > 0 && <div className="spread small" style={{ padding: '4px 0' }}><span>Payé hors de tes comptes, en espèces par exemple</span><span className="num">{fmtEur(s.hors_comptes, 2)}</span></div>}
         {vus.length < s.paiements.length && <button className="link plain" onClick={() => setTout(true)}>Voir les {s.paiements.length} paiements</button>}
       </div>
-      {!DEMO && (edit ? <form onSubmit={save} style={{ marginTop: 10 }}>
+      {!DEMO && (edit ? <form onSubmit={save} style={{ marginTop: 8 }}>
         <div className="champs"><label>Budget total, en euros<input className="input num" name="budget" inputMode="decimal" defaultValue={s.budget ? String(s.budget).replace('.', ',') : ''} /></label>
           <label>Déjà payé hors de tes comptes<input className="input num" name="hors" inputMode="decimal" defaultValue={s.hors_comptes ? String(s.hors_comptes).replace('.', ',') : ''} /></label></div>
         <div className="row" style={{ marginTop: 12 }}><button className="btn primary">Enregistrer</button><button type="button" className="btn" onClick={() => setEdit(false)}>Annuler</button></div><ErrorBox error={err} /></form>

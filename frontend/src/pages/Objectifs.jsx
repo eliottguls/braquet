@@ -56,8 +56,8 @@ export default function Objectifs() {
             <Link to="/bilan" className="card tap"><b>Bilan du mois</b><small className="muted" style={{ display: 'block' }}>Ce qui a changé sur tes comptes, à lire ou à imprimer</small></Link>
           </aside>
         </div>)}
-      {classeur.length > 0 && <section style={{ marginTop: 36 }}><h2 className="titre" style={{ marginBottom: 12 }}>Suivis dans ton classeur</h2><div className="stack">{classeur.map((x) => <Projet key={x.poche} g={x} />)}</div></section>}
-      {route.length > 0 && <div className="stack" style={{ marginTop: 28 }}>
+      {classeur.length > 0 && <section style={{ marginTop: 40 }}><h2 className="titre" style={{ marginBottom: 12 }}>Suivis dans ton classeur</h2><div className="stack">{classeur.map((x) => <Projet key={x.poche} g={x} />)}</div></section>}
+      {route.length > 0 && <div className="stack" style={{ marginTop: 32 }}>
         {!DEMO && <Repli titre="Mes règles" texte="Réserve de sécurité, répartition de tes lignes, tolérance, notes"><Regles s={s} done={fini} /></Repli>}
         <Repli titre="Comment c'est calculé" texte="Les hypothèses, et leurs limites">
           <p style={{ marginTop: 0 }}>Tes projets se partagent ce que tu peux mettre de côté chaque mois, dans l'ordre choisi dans les réglages. Un projet en retard récupère l'argent que les autres n'utilisent plus.</p>
@@ -74,7 +74,7 @@ function Verdict({ d }) {
       <div className="muted">Projets prêts à temps</div>
       <div className="big num">{d.tenus} sur {d.actives}</div>
       <div className="change">{manque ? <>Il manque <b className="num">{fmtEur(-d.ecart)} par mois</b>{f && ` jusqu'en ${quand(d, f.a)}`}.</> : d.ecart < 1 ? 'Tout ce que tu peux mettre de côté est réparti.' : <>Il te reste <b className="num">{fmtEur(d.ecart)} par mois</b> après tes versements.</>}</div>
-      {!DEMO && <div className="row" style={{ marginTop: 14 }}><Link to="/jauges" className="btn primary">Régler montants et dates</Link></div>}
+      {!DEMO && <div className="row" style={{ marginTop: 16 }}><Link to="/jauges" className="btn primary">Régler montants et dates</Link></div>}
     </section>)
 }
 
@@ -181,10 +181,10 @@ function Projet({ g }) {
       <div className="spread"><span className="grow"><b className="projet-nom"><i style={{ background: colorOf('poche', g.poche, g.app) }} />{g.nom}</b><small>{g.date_cible ? `${fmtDate(g.date_cible)}, ${untilLabel(g.date_cible).toLowerCase()}` : 'Sans date'}</small></span><Status statut={g.statut} /></div>
       <Ticks pct={g.progression} />
       <div className="spread"><b className="num">{fmtEur(g.actuel)}</b><span className="muted num">{g.cible != null ? `sur ${fmtEur(g.cible)}, ${Math.round(g.progression)} %` : ''}</span></div>
-      <p style={{ margin: '10px 0 4px' }}>{phrase(g)}</p>
+      <p style={{ margin: '8px 0 4px' }}>{phrase(g)}</p>
       {g.mois_couverts != null && <p className="muted small" style={{ margin: 0 }}>{g.mois_couverts.toLocaleString('fr-FR')} mois de dépenses couverts{g.mois_vises ? ` sur ${g.mois_vises} visés` : ''}.</p>}
       <div className="row"><button className="class-btn" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Masquer le détail' : 'Voir le détail'}</button></div>
-      {open && <div style={{ marginTop: 10 }}>
+      {open && <div style={{ marginTop: 8 }}>
         <GoalChart history={g.historique} projection={g.projection} target={g.cible} />
         {g.statut === 'En retard' && <><h3 className="small muted">Pour y arriver, au choix</h3><ul className="choix">
           {g.versement_necessaire != null && <li>mettre {fmtEur(Math.ceil(g.versement_necessaire))} par mois</li>}

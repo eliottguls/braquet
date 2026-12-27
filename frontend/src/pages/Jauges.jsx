@@ -98,7 +98,7 @@ export default function Jauges() {
         {modif && <div className="row"><button className="btn primary" onClick={enregistrer}>Enregistrer</button><button className="btn" onClick={annuler}>Annuler</button></div>}
       </div>
       <ErrorBox error={err || error} />
-      <p className="muted" role="status" style={{ margin: '0 0 18px' }}>{info || 'Bouge une jauge, tout se recalcule. Rien ne change dans Braquet tant que tu n\'enregistres pas.'}</p>
+      <p className="muted" role="status" style={{ margin: '0 0 16px' }}>{info || 'Bouge une jauge, tout se recalcule. Rien ne change dans Braquet tant que tu n\'enregistres pas.'}</p>
       <div className="jauges">
         <div className="jauges-vue">
           <section className="card"><h2>Ce que tes poches demandent chaque mois</h2>
@@ -110,7 +110,7 @@ export default function Jauges() {
             <Jauge id="salaire" label="Salaire net par mois" v={s.salaire} b={[0, Math.max(4000, rond(s.salaire)), 10]} set={(v) => regler('salaire', v)} />
             <Jauge id="depenses" label="Dépenses par mois" v={s.depenses} b={[0, Math.max(3000, rond(s.depenses || 1)), 10]} set={(v) => regler('depenses', v)} />
             <Jauge id="prime" label="Prime par an" v={s.prime} b={[0, Math.max(6000, rond(s.prime || 1)), 50]} set={(v) => regler('prime', v)} />
-            <div className="champs" style={{ marginTop: 10 }}>
+            <div className="champs" style={{ marginTop: 8 }}>
               <label>La prime va dans<select className="select" value={s.prime_poche || ''} onChange={(e) => regler('prime_poche', e.target.value || null, { ancien: s.prime_poche })}><option value="">Pas comptée</option>{P.map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}</select></label>
               <label>Elle arrive en<select className="select" value={s.prime_mois} onChange={(e) => { dernier.current = { ...dernier.current, prime_mois: Number(e.target.value) }; setS(dernier.current); noter({ champ: 'prime' }) }}>{MOIS.map((m, i) => <option key={m} value={i + 1}>{m}</option>)}</select></label>
               {P.some((p) => p.ferme) && <label>L'argent libre chaque mois va dans<select className="select" value={s.reste_poche || ''} onChange={(e) => regler('reste_poche', e.target.value || null)}><option value="">Aucune poche</option>{P.filter((p) => p.ferme).map((p) => <option key={p.id} value={p.id}>{p.nom}</option>)}</select></label>}
@@ -142,7 +142,7 @@ export default function Jauges() {
           </section>)}
         </div>
       </div>
-      <div className="stack" style={{ marginTop: 28 }}><Repli titre="Comment c'est calculé" texte="Les hypothèses, et leurs limites">
+      <div className="stack" style={{ marginTop: 32 }}><Repli titre="Comment c'est calculé" texte="Les hypothèses, et leurs limites">
         <p style={{ marginTop: 0 }}>La première poche de la liste est servie d'abord. Une poche en retard récupère ensuite l'argent que les autres n'utilisent plus.</p>
         <p style={{ marginBottom: 0 }}>Les rendements sont des hypothèses fixes, sans garantie : la Bourse peut baisser. Les impôts sur les gains ne sont pas déduits. « Au niveau des prix actuels » retire 2 % d'inflation par an. C'est un calcul, pas un conseil.</p></Repli></div>
     </>
@@ -189,7 +189,7 @@ function Resultat({ s, p }) {
   } else {
     titre = `${duree(b.atteint - p.mois)} de retard.`; texte = `Avec l'argent vraiment disponible, tu y arrives en ${quand(s, b.atteint)}.`
   }
-  return <div className="controle" style={{ marginTop: 10 }}><span className={'verdict ' + (b.tenu ? 'ok' : 'non')} aria-hidden="true">{b.tenu ? '✓' : '!'}</span><span><b>{titre}</b>{texte && <small>{texte}</small>}</span></div>
+  return <div className="controle" style={{ marginTop: 8 }}><span className={'verdict ' + (b.tenu ? 'ok' : 'non')} aria-hidden="true">{b.tenu ? '✓' : '!'}</span><span><b>{titre}</b>{texte && <small>{texte}</small>}</span></div>
 }
 
 function Plus({ titre, children }) {
@@ -217,7 +217,7 @@ function Escalier({ s }) {
         <line x1="0" x2={W} y1={y(cap)} y2={y(cap)} stroke="var(--text)" strokeWidth="2" />
         <text x={W} y={y(cap) - 8} textAnchor="end" fill="var(--text)" stroke="var(--surface)" strokeWidth="4" paintOrder="stroke" fontSize="13" fontWeight="650">{fmtEur(cap)} possibles</text>
         <line x1="0" x2={W} y1={H - bas} y2={H - bas} stroke="var(--axis)" />
-        {annees.filter(([, X]) => X < W - 30).map(([a, X]) => <g key={a}><line x1={X} x2={X} y1={H - bas} y2={H - bas + 5} stroke="var(--axis)" /><text x={X + 3} y={H - 6} fill="var(--text-2)" fontSize="12">{a}</text></g>)}
+        {annees.filter(([, X]) => X < W - 30).map(([a, X]) => <g key={a}><line x1={X} x2={X} y1={H - bas} y2={H - bas + 5} stroke="var(--axis)" /><text x={X + 3} y={H - 6} fill="var(--text-2)" fontSize="13">{a}</text></g>)}
       </svg>
       <figcaption className="legend">{s.poches.filter((p) => !p.pause).map((p) => <span key={p.id}><span className="cle" style={{ background: couleur(p) }} />{p.nom}</span>)}{s.phases.some((f) => f.total > cap + 0.5) && <span><span className="cle" style={{ border: '2px dashed var(--warning)' }} />Au-dessus de tes moyens</span>}</figcaption>
     </figure>

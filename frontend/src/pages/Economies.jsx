@@ -58,7 +58,7 @@ export default function Economies() {
         <div className="hero-block">
           <div className="hero-label">Avec les choix ci-dessous, tu économiserais</div>
           <Montant id="economies" className="hero" as="div" value={total} />
-          <p style={{ margin: '6px 0 0' }}>par an, soit {fmtEur(total / 12)} par mois.</p>
+          <p style={{ margin: '8px 0 0' }}>par an, soit {fmtEur(total / 12)} par mois.</p>
           <p className="muted" style={{ margin: '4px 0 12px' }}>Calculé sur tes dépenses de {mois(e.du)} à {mois(e.au)}, sans les vacances, tes projets ni les gros achats. Change un choix, le total suit.</p>
         </div>
         <div className="grid2 eco-grille">

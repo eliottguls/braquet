@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { DEMO, useApi, useApp, fmtEur, fmtNum, fmtPct, periodLong, colorOf } from '../lib.js'
-import { PeriodChips, Delta, Empty, ErrorBox, IconDot } from '../components/ui.jsx'
+import { PeriodChips, Montant, Delta, Empty, ErrorBox, IconDot } from '../components/ui.jsx'
 import { Sparkline } from '../components/charts.jsx'
 import SoldesSaisis from '../components/SoldesSaisis.jsx'
 
@@ -34,6 +34,7 @@ function Comptes() {
   return (
     <div className={loading ? 'loading' : ''}>
       <ErrorBox error={error} />
+      {data && <div className="entete"><div className="muted">Patrimoine net</div><Montant as="div" id="patrimoine" className="big num" value={data.total} /></div>}
       {data?.groupes.map((g) => (
         <section key={g.categorie}>
           <div className="group-head"><h3>{g.categorie}</h3><span className="num" style={{ fontWeight: 650 }}>{fmtEur(g.total)}</span></div>
