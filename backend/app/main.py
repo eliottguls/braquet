@@ -13,15 +13,15 @@ from pathlib import Path
 import pandas as pd
 from typing import Literal
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import db, prices
 from .engine import Engine, PERIODS
-from . import acces, banque, budget_prevu, poches, propositions, releves, soldes
+from . import acces, banque, budget_prevu, internet, poches, propositions, releves, soldes
 from . import positions as portefeuille
 from .importer import read_workbook
 
@@ -61,6 +61,9 @@ app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:5173", "http
 @app.middleware("http")
 async def no_store(request, call_next):
     """Les données financières ne sont jamais gardées en cache ; les fichiers versionnés de l'interface, si."""
+    if "tailscale-funnel-request" in request.headers and not request.scope.get("porte_publique"):
+        # Funnel réglé par erreur sur l'app sans connexion : on ne montre rien
+        return JSONResponse({"detail": "Cette adresse n'est pas protégée : utilise internet.bat."}, 403)
     r = await call_next(request)
     r.headers["Cache-Control"] = "public, max-age=31536000, immutable" if request.url.path.startswith("/assets/") else \
         "no-store" if request.url.path.startswith("/api/") else "no-cache"
@@ -232,6 +235,87 @@ async def releves_add(compte: str = Form(...), file: UploadFile = File(...)):
 def acces_status():
     """État de Tailscale et adresse à ouvrir sur le téléphone."""
     return acces.status()
+
+
+# ------------------------------------------------------------------ accès par internet (Tailscale Funnel)
+ACCES_NET = internet.Acces(db.DATA_DIR)
+
+
+@app.on_event("startup")
+async def _porte_publique():
+    await internet.SERVEUR.demarrer(internet.Porte(app, ACCES_NET, DIST))
+
+
+@app.on_event("shutdown")
+async def _fermer_porte():
+    await internet.SERVEUR.arreter()
+
+
+def _local(request: Request) -> None:
+    if not internet.requete_locale(request):
+        raise HTTPException(403, "Ouvre cette page depuis Braquet, sur ton PC ou avec Tailscale.")
+
+
+@app.get("/internet")
+def internet_page(request: Request):
+    _local(request)
+    page = (Path(internet.__file__).with_name("internet.html")).read_text(encoding="utf-8").replace("/*STYLE*/", internet.STYLE)
+    return HTMLResponse(page, headers={"X-Frame-Options": "DENY"})
+
+
+@app.get("/api/internet")
+def internet_status(request: Request):
+    _local(request)
+    cli = acces.find_cli()
+    return {**ACCES_NET.etat(), "ecoute": internet.SERVEUR.ecoute,
+            "funnel": internet.funnel(acces._run(cli, ["serve", "status", "--json"]) if cli else None)}
+
+
+class MotDePasseBody(BaseModel):
+    mot_de_passe: str = Field(max_length=1000)
+
+
+class CodeBody(BaseModel):
+    code: str = Field(max_length=20)
+
+
+@app.post("/api/internet/preparer")
+def internet_prepare(request: Request, body: MotDePasseBody):
+    _local(request)
+    try:
+        out = ACCES_NET.preparer(body.mot_de_passe)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    try:
+        import segno
+        out["qr"] = segno.make(out["uri"], error="m").svg_inline(border=3, scale=4, omitsize=True)
+    except ImportError:      # dépendance pas encore installée : la clé à taper suffit
+        out["qr"] = None
+    return out
+
+
+@app.post("/api/internet/confirmer")
+def internet_confirm(request: Request, body: CodeBody):
+    _local(request)
+    try:
+        ACCES_NET.confirmer(re.sub(r"\s", "", body.code))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+    return ACCES_NET.etat()
+
+
+@app.post("/api/internet/deconnecter")
+def internet_logout_all(request: Request):
+    _local(request)
+    ACCES_NET.deconnecter_tout()
+    return ACCES_NET.etat()
+
+
+@app.post("/api/internet/couper")
+def internet_off(request: Request):
+    _local(request)
+    ACCES_NET.couper()
+    return ACCES_NET.etat()
 
 
 # ------------------------------------------------------------------ connexion bancaire (Enable Banking)
@@ -1155,7 +1239,7 @@ if DIST.exists():
 
     @app.get("/{full_path:path}")
     def spa(full_path: str):
-        f = DIST / full_path
-        if full_path and f.is_file():
+        f = (DIST / full_path).resolve()
+        if full_path and f.is_relative_to(DIST.resolve()) and f.is_file():      # jamais un fichier hors de l'interface
             return FileResponse(f)
         return FileResponse(DIST / "index.html")
