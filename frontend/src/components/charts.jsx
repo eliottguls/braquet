@@ -6,11 +6,11 @@ import {
 import { fmtDate, fmtEur, fmtMonth, fmtPct, colorOf, isDiscret, calme, ACCENT } from '../lib.js'
 
 // mêmes valeurs que les jetons de styles.css ; ACCENT (pêche) = la série « moi »
-const AXIS = '#3a3b42', GRID = 'var(--grid)', TEXT2 = '#a2a3ab', TEXT = '#f4f4f5', UP = '#4fc38a', DOWN = '#f27d7d', BLEU = '#7f9bfa', ORANGE = '#f0946c', VERT = '#7ccf86', JAUNE = '#e8b94f', VIOLET = '#ab98f2', FOND = '#0f1012'
+const AXIS = '#3a3b42', GRID = 'var(--grid)', TEXT2 = '#b3b4bd', TEXT = '#f4f4f5', UP = '#4fc38a', DOWN = '#f27d7d', BLEU = '#7f9bfa', ORANGE = '#f0946c', VERT = '#7ccf86', JAUNE = '#e8b94f', VIOLET = '#ab98f2', FOND = '#0f1012'
 // tracé de gauche à droite à l'ouverture, puis passage fluide d'une période à l'autre ;
 // plus court quand un curseur redessine la courbe en direct
 const anim = (ms = 700) => ({ isAnimationActive: !calme(), animationDuration: ms, animationEasing: 'ease-out' })
-const tick = { fill: TEXT2, fontSize: 12 }
+const tick = { fill: TEXT2, fontSize: 13 }
 const kEur = (v) => isDiscret() ? '•••' : Math.abs(v) >= 1000 ? `${(v / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} k€` : `${Math.round(v)} €`
 
 function Tip({ active, payload, label, rows }) {
@@ -79,7 +79,7 @@ export function EvolutionChart({ data, height = 260, color = ACCENT, inside = fa
 
 // première et dernière dates alignées sur les bords, pour ne pas être coupées
 function EdgeTick({ x, y, payload, index, n, pad = 0, tickFormatter }) {
-  return <text x={x + (index === 0 ? pad : index === n - 1 ? -pad : 0)} y={y + 12} fill={TEXT2} fontSize={12} textAnchor={index === 0 ? 'start' : index === n - 1 ? 'end' : 'middle'}>{tickFormatter(payload.value)}</text>
+  return <text x={x + (index === 0 ? pad : index === n - 1 ? -pad : 0)} y={y + 12} fill={TEXT2} fontSize={13} textAnchor={index === 0 ? 'start' : index === n - 1 ? 'end' : 'middle'}>{tickFormatter(payload.value)}</text>
 }
 
 export function Sparkline({ data, width = 100, height = 32, plain = false }) {
@@ -99,7 +99,7 @@ export function Donut({ rows, kind, size = 170, center, vertical = false }) {
   const data = useMemo(() => (rows || []).filter((r) => (r.valeur || 0) > 0), [JSON.stringify(rows)])
   if (!data.length) return <div className="muted small">Rien à répartir.</div>
   return (
-    <div className="row donut-row" style={{ gap: 20, alignItems: 'center', flexWrap: vertical ? 'wrap' : 'nowrap', justifyContent: vertical ? 'center' : undefined }}>
+    <div className="row donut-row" style={{ gap: 24, alignItems: 'center', flexWrap: vertical ? 'wrap' : 'nowrap', justifyContent: vertical ? 'center' : undefined }}>
       <div style={{ width: size, height: size, position: 'relative', flex: 'none' }}>
         <ResponsiveContainer>
           <PieChart>
@@ -293,11 +293,11 @@ function SankeyNode({ x, y, width, height, payload, containerWidth }) {
     <g>
       <rect x={x} y={y} width={width} height={Math.max(2, height)} rx={2} fill={color} />
       {height > 9 && (narrow && payload.depth < 2 ? (
-        <text x={lx} y={cy - 3} textAnchor={right ? 'start' : 'end'} fontSize={11.5} fill={TEXT}>
+        <text x={lx} y={cy - 3} textAnchor={right ? 'start' : 'end'} fontSize={13} fill={TEXT}>
           {label}<tspan x={lx} dy={15} fill={TEXT2}>{fmtEur(payload.value)}</tspan>
         </text>
       ) : (
-        <text x={lx} y={cy + 4} textAnchor={right ? 'start' : 'end'} fontSize={11.5} fill={TEXT}>
+        <text x={lx} y={cy + 4} textAnchor={right ? 'start' : 'end'} fontSize={13} fill={TEXT}>
           {label} <tspan fill={TEXT2}>{fmtEur(payload.value)}</tspan>
         </text>
       ))}

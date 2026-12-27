@@ -6,6 +6,7 @@ import '@fontsource-variable/inter/wght.css'
 import './styles.css'
 import { AppCtx, api, fmtDate, DEMO, setDiscret } from './lib.js'
 import { Skeleton } from './components/ui.jsx'
+import Decor from './components/Decor.jsx'
 import Synthese from './pages/Synthese.jsx'
 
 // une page = un fichier, chargé à la première visite
@@ -69,6 +70,7 @@ function App() {
     <AppCtx.Provider value={ctx}>
       <a href="#contenu" className="skip" onClick={(e) => { e.preventDefault(); main.current?.focus() }}>Aller au contenu</a>
       <div className="app">
+        <Decor grand={pathname === '/'} />
         <aside className="sidebar">
           <div className="brand">
             <span className="brand-mark"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fillRule="evenodd" d="M11.34 2.12L11.72 1.00L12.28 1.00L12.66 2.12L13.41 2.20L14.02 1.19L14.56 1.30L14.70 2.48L15.41 2.71L16.22 1.84L16.73 2.07L16.62 3.25L17.27 3.62L18.24 2.94L18.69 3.27L18.34 4.40L18.90 4.90L19.99 4.44L20.36 4.85L19.78 5.88L20.22 6.49L21.39 6.26L21.66 6.74L20.89 7.64L21.19 8.32L22.37 8.34L22.54 8.86L21.60 9.58L21.75 10.31L22.91 10.58L22.97 11.13L21.89 11.63L21.89 12.37L22.97 12.87L22.91 13.42L21.75 13.69L21.60 14.42L22.54 15.14L22.37 15.66L21.19 15.68L20.89 16.36L21.66 17.26L21.39 17.74L20.22 17.51L19.78 18.12L20.36 19.15L19.99 19.56L18.90 19.10L18.34 19.60L18.69 20.73L18.24 21.06L17.27 20.38L16.62 20.75L16.73 21.93L16.22 22.16L15.41 21.29L14.70 21.52L14.56 22.70L14.02 22.81L13.41 21.80L12.66 21.88L12.28 23.00L11.72 23.00L11.34 21.88L10.59 21.80L9.98 22.81L9.44 22.70L9.30 21.52L8.59 21.29L7.78 22.16L7.27 21.93L7.38 20.75L6.73 20.38L5.76 21.06L5.31 20.73L5.66 19.60L5.10 19.10L4.01 19.56L3.64 19.15L4.22 18.12L3.78 17.51L2.61 17.74L2.34 17.26L3.11 16.36L2.81 15.68L1.63 15.66L1.46 15.14L2.40 14.42L2.25 13.69L1.09 13.42L1.03 12.87L2.11 12.37L2.11 11.63L1.03 11.13L1.09 10.58L2.25 10.31L2.40 9.58L1.46 8.86L1.63 8.34L2.81 8.32L3.11 7.64L2.34 6.74L2.61 6.26L3.78 6.49L4.22 5.88L3.64 4.85L4.01 4.44L5.10 4.90L5.66 4.40L5.31 3.27L5.76 2.94L6.73 3.62L7.38 3.25L7.27 2.07L7.78 1.84L8.59 2.71L9.30 2.48L9.44 1.30L9.98 1.19L10.59 2.20ZM19.92 12a7.92 7.92 0 1 0 -15.84 0a7.92 7.92 0 1 0 15.84 0Z" fill="currentColor" /><path d="M12 12L12.00 3.42M12 12L20.16 9.35M12 12L17.04 18.94M12 12L6.96 18.94M12 12L3.84 9.35" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" /><circle cx="12" cy="12" r="2.97" fill="currentColor" /><circle cx="12" cy="12" r="1.21" fill="var(--accent)" /></svg></span>
@@ -83,7 +85,7 @@ function App() {
             <NavLink to="/objectifs" className={act(/^\/(objectifs|propositions|avenir|jauges|bilan)/)}>{I.goal}<span>Projets</span></NavLink>
           </nav>
           <NavLink to="/reglages" className={(x) => 'side-link' + (act(/^\/(reglages|banque|import)/)(x) ? ' active' : '')}>{I.gear}<span>Banques et réglages</span></NavLink>
-          {DEMO && <div className="alert" style={{ margin: '12px 4px 0', fontSize: 12 }}>Démo en ligne : toutes les données sont fictives.</div>}
+          {DEMO && <div className="alert" style={{ margin: '12px 4px 0', fontSize: 13 }}>Démo en ligne : toutes les données sont fictives.</div>}
           <div className="sidebar-foot">
             {status?.dernier_import
               ? <>Données du {fmtDate(status.dernier_import.date.slice(0, 10))}<br />Cours : {status.cours_mis_a_jour ? fmtDate(status.cours_mis_a_jour.slice(0, 10)) : 'jamais mis à jour'}</>

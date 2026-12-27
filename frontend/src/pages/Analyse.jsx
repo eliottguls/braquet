@@ -55,7 +55,7 @@ export default function Analyse() {
         </aside>
       </div>
 
-      <div className="stack" style={{ marginTop: 28 }}>
+      <div className="stack" style={{ marginTop: 32 }}>
         <Contenu d={d} />
         <Repli titre="Frais" texte="Ce que tes placements te coûtent, chaque année et à long terme"><Fees /></Repli>
         <Repli titre="Dividendes" texte="Reçus et à venir"><Dividends /></Repli>
@@ -83,7 +83,7 @@ function Note({ d }) {
     <section className="card">
       <h2>Diversification</h2>
       {n ? <>
-        <div className="mid num">{n.points}<span className="muted" style={{ fontSize: 18 }}> sur {n.sur}</span></div>
+        <div className="mid num">{n.points}<span className="muted" style={{ fontSize: 'var(--t2)' }}> sur {n.sur}</span></div>
         {n.criteres.map((c) => (
           <div key={c.nom} className="crit"><span className="grow"><b>{c.nom}</b><small>{c.texte}</small></span>
             <span className="dots" role="img" aria-label={`${c.points} sur ${c.sur}`}>{Array.from({ length: c.sur }, (_, i) => <i key={i} className={i < c.points ? 'on' : ''} />)}</span></div>))}
@@ -155,7 +155,7 @@ function Fees() {
         <table className="data">
           <thead><tr><th>Support</th><th className="hide-sm">Compte</th><th className="r hide-sm">Valeur</th><th className="r">Frais</th><th className="r">Par an</th><th className="r hide-sm">Sur {f.annees} ans</th><th>Niveau</th></tr></thead>
           <tbody>{f.lignes.map((l, i) => {
-            const [c, ic] = LEVELS[l.niveau] || ['#a2a3ab', '•']
+            const [c, ic] = LEVELS[l.niveau] || ['#b3b4bd', '•']
             return (
               <tr key={i}>
                 <td><div style={{ fontWeight: 600 }}>{l.support}</div><div className="muted small">{l.economie_possible ? `${fmtEur(l.economie_possible)} économisables sur ${f.annees} ans` : l.isin || 'Frais du contrat'}</div></td>
@@ -203,7 +203,7 @@ function Dividends() {
           <div>
             <h3 className="small muted" style={{ margin: '8px 0' }}>Prochains versements</h3>
             {d.prochains.length ? d.prochains.map((x, i) => (
-              <div key={i} className="spread small" style={{ padding: '7px 0', borderBottom: '1px solid var(--border)' }}>
+              <div key={i} className="spread small" style={{ padding: '8px 0', borderBottom: '1px solid var(--border)' }}>
                 <span><span className="num">{fmtDate(x.date, { day: '2-digit', month: 'short', year: 'numeric' })}</span> <span className="muted">{x.nom}</span></span>
                 <span className="num" style={{ fontWeight: 600 }}>{fmtEur(x.montant, 2)}</span>
               </div>)) : <div className="muted small">Aucun versement attendu.</div>}
@@ -310,7 +310,7 @@ function Cible({ r, done }) {
       <p style={{ marginTop: 0 }}>Choisis la part que tu veux pour chaque type de placement. Braquet te dira ensuite où mettre ton prochain versement, sans rien vendre.</p>
       {noms.map((n) => (
         <div key={n} className="spread cible"><label htmlFor={`c-${n}`}>{n} <span className="muted small">aujourd'hui {pct1(r.lignes.find((l) => l.classe === n)?.part ?? 0)}</span></label>
-          <span className="row" style={{ gap: 6 }}><input id={`c-${n}`} className="input num" inputMode="decimal" style={{ width: 76, textAlign: 'right' }} value={v[n]} placeholder="0" onChange={(e) => setV({ ...v, [n]: e.target.value })} /> %</span></div>))}
+          <span className="row" style={{ gap: 8 }}><input id={`c-${n}`} className="input num" inputMode="decimal" style={{ width: 76, textAlign: 'right' }} value={v[n]} placeholder="0" onChange={(e) => setV({ ...v, [n]: e.target.value })} /> %</span></div>))}
       <div className="row" style={{ marginTop: 12 }}><button className="btn primary" disabled={Math.abs(tot - 100) > 0.5}>Enregistrer</button><span className="num muted">Total : {tot.toLocaleString('fr-FR')} % sur 100</span></div>
       <ErrorBox error={err} />
     </form>

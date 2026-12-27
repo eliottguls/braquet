@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api, useApi, useApp, fmtEur, fmtDate, colorOf, DEMO } from '../lib.js'
-import { Empty, ErrorBox } from '../components/ui.jsx'
+import { Montant, Empty, ErrorBox } from '../components/ui.jsx'
 import { BudgetTabs } from './Budget.jsx'
 
 const JOURS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.']
@@ -34,12 +34,13 @@ export default function Abonnements() {
       <div className="topbar"><h1>Budget</h1><BudgetTabs /></div>
       <ErrorBox error={error || err} />
       {d && <div className="stack">
-        <section className="card">
-          <div className="kpis">
-            <div className="kpi"><div className="muted small">Tes abonnements</div><div className="v num">{fmtEur(d.par_mois, 2)}</div><div className="muted small">par mois</div></div>
-            <div className="kpi"><div className="muted small">Sur une année</div><div className="v num">{fmtEur(d.par_an, 2)}</div><div className="muted small">au rythme actuel</div></div>
-            <div className="kpi"><div className="muted small">Encore à prélever</div><div className="v num">{fmtEur(d.reste_a_prelever, 2)}</div><div className="muted small">en {fmtDate(d.mois + '-01', { month: 'long', year: 'numeric' })}</div></div>
-          </div>
+        <section className="entete" aria-label="Total de tes abonnements">
+          <div className="muted">Tes abonnements, par mois</div>
+          <Montant as="div" id="abonnements" className="big num" value={d.par_mois} dec={2} />
+          <dl className="origin">
+            <div><dt>Sur une année</dt><dd className="num">{fmtEur(d.par_an, 2)}</dd></div>
+            <div><dt>Encore à prélever en {fmtDate(d.mois + '-01', { month: 'long' })}</dt><dd className="num">{fmtEur(d.reste_a_prelever, 2)}</dd></div>
+          </dl>
         </section>
         {d.banques_vides?.map((b) => <div key={b} className="alert">{b} est reliée mais n'a transmis aucun compte : ses abonnements manquent ici. <Link to="/banque">Voir comment la relier</Link></div>)}
         <Calendrier d={d} go={go} jour={jour} setJour={setJour} />

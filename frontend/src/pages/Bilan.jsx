@@ -34,7 +34,7 @@ function Mois() {
         <select className="select" aria-label="Choisir le mois" value={r.mois} onChange={(e) => setMois(e.target.value)}>{[...M].reverse().map((m) => <option key={m} value={m}>{nomMois(m)}</option>)}</select>
         <button className="btn" onClick={() => setMois(M[i + 1])} disabled={i >= M.length - 1} aria-label="Mois suivant">›</button>
       </div>
-      <header style={{ marginTop: 20 }}>
+      <header style={{ marginTop: 24 }}>
         <div className="report-kicker">Ton mois de {nomMois(r.mois)}</div>
         <div className="report-date">{r.en_cours ? `En cours, chiffres au ${fmtDate(r.au)}` : `Du ${fmtDate(r.du)} au ${fmtDate(r.au)}`}</div>
       </header>
@@ -118,7 +118,7 @@ function Complet() {
               <tbody>{a.groupes.map((g) => [
                 <tr key={g.categorie} className="report-group"><td colSpan={2}><i style={{ background: colorOf('categorie', g.categorie) }} />{g.categorie}</td><td className="r">{fmtEur(g.total)}</td><td /></tr>,
                 ...g.comptes.map((c) => (
-                  <tr key={c.id}><td style={{ paddingLeft: 26 }}>{c.nom}</td><td className="hide-sm muted">{c.etablissement || ''}</td>
+                  <tr key={c.id}><td style={{ paddingLeft: 24 }}>{c.nom}</td><td className="hide-sm muted">{c.etablissement || ''}</td>
                     <td className="r">{fmtEur(c.valeur)}</td><td className="r">{c.variation != null ? fmtEur(c.variation) : '—'}</td></tr>)),
               ])}</tbody>
             </table>

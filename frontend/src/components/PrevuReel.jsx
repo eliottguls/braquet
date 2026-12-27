@@ -53,7 +53,7 @@ export default function PrevuReel({ mois, nu = false }) {
               <Fragment key={g.sens + g.categorie}>
                 <tr style={{ fontWeight: 700 }}><td>{g.categorie === 'À classer' ? (g.sens === 'revenu' ? 'Revenus à classer' : 'Dépenses à classer') : g.categorie}</td>{cells({ ...g, prevu: g.categorie === 'À classer' ? null : g.prevu }, true)}</tr>
                 {g.categorie !== 'À classer' && g.postes.map((p) => (
-                  <tr key={p.poste}><td className="muted" style={{ paddingLeft: 18 }}>{p.poste}</td>
+                  <tr key={p.poste}><td className="muted" style={{ paddingLeft: 16 }}>{p.poste}</td>
                     {edit ? <><td className="r"><input className="input num" inputMode="decimal" aria-label={`Prévu pour ${p.poste}`} style={{ width: 90, textAlign: 'right' }} defaultValue={String(p.prevu).replace('.', ',')}
                       onBlur={(e) => { const v = Number(e.target.value.replace(/\s/g, '').replace(',', '.')); if (!Number.isNaN(v) && v !== p.prevu) run(() => post('/api/budget/poste', { categorie: p.categorie, poste: p.poste, prevu: v })) }} /></td>
                       <td className="r hide-sm">{eur(p.mois)}</td>{lieux.map((l) => <td key={l.nom} className="r">{eur(p.reel[l.nom])}</td>)}</> : cells(p)}
@@ -75,7 +75,7 @@ function NouveauPoste({ run }) {
   const [f, setF] = useState({ categorie: '', poste: '' })
   const champ = (k, l) => <label>{l}<input className="input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} /></label>
   return (
-    <form style={{ margin: '14px 0' }} onSubmit={(e) => { e.preventDefault(); run(() => post('/api/budget/poste/nouveau', f)) }}>
+    <form style={{ margin: '16px 0' }} onSubmit={(e) => { e.preventDefault(); run(() => post('/api/budget/poste/nouveau', f)) }}>
       <b>Ajouter un poste</b>
       <div className="champs" style={{ margin: '8px 0' }}>{champ('categorie', 'Catégorie, ancienne ou nouvelle')}{champ('poste', 'Nom du poste')}</div>
       <button className="btn" disabled={!f.categorie.trim() || !f.poste.trim()}>Ajouter le poste</button>

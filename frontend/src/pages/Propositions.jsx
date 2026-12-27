@@ -94,13 +94,13 @@ export default function Propositions() {
     <>{top}
       <div className="stack">
         <div>
-          <p style={{ margin: '0 0 14px' }}>Trois façons de placer ton argent, calculées sur tes comptes et tes projets. Touche-en une pour voir le détail. Ce sont des simulations, pas un conseil en investissement.</p>
+          <p style={{ margin: '0 0 16px' }}>Trois façons de placer ton argent, calculées sur tes comptes et tes projets. Touche-en une pour voir le détail. Ce sont des simulations, pas un conseil en investissement.</p>
           <div className="scen" role="radiogroup" aria-label="Scénario">{d.scenarios.map((x) => { const l = longue(x); return (
             <button key={x.id} type="button" role="radio" aria-checked={x.id === profil} onClick={() => { setProfil(x.id); setSur(false) }}><b>{x.nom}</b>
               <small>En Bourse</small><span>{bourse(x)} %</span>
               <small>Mauvaise période</small><span>−{fmtEur(x.perte)}</span>
               {l?.resultat && <><small>{l.nom}, au milieu</small><span>{fmtEur(l.resultat.aujourdhui)}</span></>}</button>) })}</div>
-          <p className="muted small" style={{ margin: '10px 0 0' }}>{s.texte} Mauvaise période : ce que tu pourrais perdre, au moins pour un temps. Au milieu : une fois sur deux, tu aurais moins, en euros d'aujourd'hui.</p>
+          <p className="muted small" style={{ margin: '8px 0 0' }}>{s.texte} Mauvaise période : ce que tu pourrais perdre, au moins pour un temps. Au milieu : une fois sur deux, tu aurais moins, en euros d'aujourd'hui.</p>
           <ErrorBox error={err} />
         </div>
 
@@ -112,10 +112,10 @@ export default function Propositions() {
             {s.chaque_mois.length ? <dl className="facts">{s.chaque_mois.filter((m) => m.montant >= 1).map((m) => <div key={m.compte + m.classe}><dt><span className="cle" style={{ background: COUL[m.classe] }} />{m.compte}<small>{m.nom}</small></dt><dd className="num">{fmtEur(m.montant)}</dd></div>)}</dl> : <p>Rien à verser.</p>}
             <p className="muted">Sur {fmtEur(s.capacite)} que tu peux mettre de côté.{s.pea_mois != null && s.pea_mois < 60 && <> Ton PEA serait plein dans {s.pea_mois} mois environ : ensuite, l'assurance-vie prend le relais.</>}</p></section>
           <section className="card eco"><h2>Pour chaque projet</h2>
-            <p className="muted" style={{ marginBottom: 10 }}>Touche un projet pour savoir pourquoi.</p>
+            <p className="muted" style={{ marginBottom: 8 }}>Touche un projet pour savoir pourquoi.</p>
             {s.poches.map((p) => <Objectif key={p.id} p={p} />)}</section>
           <section className="card eco"><h2>Ton argent, réparti</h2>
-            <div className="split" role="img" aria-label={s.classes.map((c) => `${c.nom} ${c.part} %`).join(', ')} style={{ margin: '14px 0 6px' }}>{s.classes.map((c) => <i key={c.id} style={{ flex: Math.max(c.montant, 1), background: COUL[c.id] }} />)}</div>
+            <div className="split" role="img" aria-label={s.classes.map((c) => `${c.nom} ${c.part} %`).join(', ')} style={{ margin: '16px 0 8px' }}>{s.classes.map((c) => <i key={c.id} style={{ flex: Math.max(c.montant, 1), background: COUL[c.id] }} />)}</div>
             <dl className="facts">{s.classes.map((c) => <div key={c.id}><dt><span className="cle" style={{ background: COUL[c.id] }} />{c.nom}</dt><dd className="num">{fmtEur(c.montant)} <span className="muted">{c.part} %</span></dd></div>)}</dl></section>
         </div>
 
@@ -124,7 +124,7 @@ export default function Propositions() {
             <p>{repris === 'annule' ? 'Tes projets sont revenus comme avant.' : 'Tes projets suivent maintenant ces montants. Fais les virements toi-même, à ta banque.'}</p></>
             : <><h2>Suivre {s.nom} dans tes projets ?</h2>
               <p className="muted">Braquet y recopie l'argent réservé, le versement par mois et la part en Bourse. Tes montants visés et tes dates ne changent pas, et aucun argent ne bouge.</p></>}
-          <div className="row" style={{ marginTop: 14 }}>
+          <div className="row" style={{ marginTop: 16 }}>
             {repris && repris !== 'annule' ? <Link to="/objectifs" className="btn primary">Voir mes projets</Link>
               : sur ? <><button className="btn primary" onClick={() => ecrire('/api/propositions/reprendre', { profil }, s.nom)}>Oui, remplacer mes réglages</button><button className="btn" onClick={() => setSur(false)}>Garder les miens</button></>
                 : <button className="btn primary" onClick={() => setSur(true)}>Reprendre {s.nom}</button>}
@@ -137,7 +137,7 @@ export default function Propositions() {
         {R && <Repli titre="Comparer avec des répartitions connues" texte={`${R.liste.length} mélanges vus dans tes vidéos et des livres`}>
           <p style={{ margin: '0 0 12px' }}>Appliquées à ta poche {R.poche} : {fmtEur(R.depart)} au départ et {fmtEur(R.versement)} par mois pendant {R.annees} ans.</p>
           {R.liste.map((m) => <div key={m.nom} className="revue"><b>{m.nom}</b> <span className="muted">{m.origine}</span>
-            <div className="split" role="img" aria-label={m.parts.map((x) => `${x.nom} ${pct(x.part)}`).join(', ')} style={{ margin: '10px 0 8px' }}>{m.parts.map((x) => <i key={x.id} style={{ flex: x.part, background: COUL[x.id] }} />)}</div>
+            <div className="split" role="img" aria-label={m.parts.map((x) => `${x.nom} ${pct(x.part)}`).join(', ')} style={{ margin: '8px 0 8px' }}>{m.parts.map((x) => <i key={x.id} style={{ flex: x.part, background: COUL[x.id] }} />)}</div>
             <small className="muted recette">{m.parts.map((x) => `${pct(x.part)} ${x.nom}`).join(', ')}</small>
             <div className="trio"><span><small>Baisse possible</small>−{m.chute} %</span><span><small>Mauvais cas</small>{fmtEur(m.mauvais)}</span><span><small>Au milieu</small>{fmtEur(m.aujourdhui)}</span></div></div>)}
           <p className="muted small" style={{ marginBottom: 0 }}>En euros d'aujourd'hui. Mauvais cas : 1 fois sur 10, tu as encore moins. Parts gardées fixes jusqu'au bout.</p></Repli>}

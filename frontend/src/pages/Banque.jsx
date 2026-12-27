@@ -136,7 +136,7 @@ function Session({ x, comptes, reload, run, busy }) {
         </span></div>
       {!x.comptes.length && x.statut === 'active' && <div className="alert">
         <strong>{x.banque} n'a transmis aucun compte.</strong> Le plus souvent, ce compte n'est pas encore lié à ton appli chez Enable Banking :
-        <ol style={{ margin: '8px 0 0', paddingLeft: 20 }}>
+        <ol style={{ margin: '8px 0 0', paddingLeft: 24 }}>
           <li>Ouvre <a href="https://enablebanking.com/cp/applications" target="_blank" rel="noreferrer">tes applis Enable Banking</a> et ajoute ton compte {x.banque} aux comptes liés de l'appli.</li>
           <li>Reviens ici, choisis {x.banque} dans « Relier une banque », puis « Se connecter ». Cette liaison vide sera remplacée.</li>
         </ol></div>}
@@ -188,7 +188,7 @@ function Titres({ run, busy, done }) {
         <input className="input bank-select" aria-label="Établissement" placeholder="Établissement, ex. Boursorama" value={etab} onChange={(e) => setEtab(e.target.value)} />
         <input type="file" accept=".csv,.txt" aria-label="Fichier des positions" className="input bank-select" onChange={file} />
       </div>
-      <textarea className="input num" rows={5} aria-label="Tableau des positions" placeholder="…ou colle ici le tableau des positions" value={texte} onChange={(e) => setTexte(e.target.value)} style={{ margin: '10px 0' }} />
+      <textarea className="input num" rows={5} aria-label="Tableau des positions" placeholder="…ou colle ici le tableau des positions" value={texte} onChange={(e) => setTexte(e.target.value)} style={{ margin: '8px 0' }} />
       <button className="btn primary" disabled={busy || !texte.trim() || !etab.trim()} onClick={go}>Enregistrer les positions</button>
     </section>
   )

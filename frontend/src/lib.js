@@ -130,5 +130,5 @@ export const STATUS = {
   'Dans les temps': { color: '#4fc38a', icon: '↗' },
   'En cours': { color: '#7f9bfa', icon: '•' },
   'En retard': { color: '#fbb315', icon: '!' },
-  'Sans cible': { color: '#a2a3ab', icon: '–' },
+  'Sans cible': { color: '#b3b4bd', icon: '–' },
 }
