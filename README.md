@@ -14,6 +14,10 @@ App locale de suivi de patrimoine, inspirée de Finary : synthèse, comptes, pos
 
 Pour arrêter l'app, ferme la fenêtre noire. Sur macOS ou Linux : `./start.sh`.
 
+## Depuis n'importe quel navigateur (facultatif)
+
+`internet.bat` ouvre Braquet à internet avec Tailscale Funnel, sans installer Tailscale sur l'appareil qui consulte. Il te fait d'abord créer un mot de passe et un code à usage unique ; sans eux, rien ne s'ouvre. Par ce chemin, Braquet est en consultation seule. Le PC doit rester allumé. `internet.bat couper` ferme l'accès.
+
 ## Le classeur Excel
 
 Le modèle est dans `templates/Braquet - import.xlsx` (aussi téléchargeable depuis l'écran Import). L'onglet **Lisez-moi** explique chaque onglet. L'essentiel :

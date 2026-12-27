@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Braquet par internet</title><style>/*STYLE*/
+body{place-items:start center;padding-top:40px}main{max-width:560px}h2{font-size:19px;margin:28px 0 8px}[hidden]{display:none!important}
+.cadre{border:1px solid #333;border-radius:14px;padding:18px;margin:18px 0}.sec{background:#262626;color:#f2f2f2;margin-right:8px}
+code{background:#1d1d1d;padding:2px 6px;border-radius:6px;overflow-wrap:anywhere}#qr svg{background:#fff;border-radius:10px;width:220px;height:220px;display:block}
+.lien{display:inline-flex;align-items:center;min-height:44px}</style></head>
+<body><main><a class="lien" href="/">Retour à Braquet</a><h1>Ouvrir Braquet depuis n'importe quel navigateur</h1>
+<p id="etat" role="status">Lecture de l'état…</p><p id="danger" class="err" role="alert" hidden>Attention : Tailscale Funnel publie une autre adresse que la porte protégée. Lance <code>internet.bat couper</code> tout de suite.</p>
+<p id="err" class="err" role="alert" hidden></p>
+<section class="cadre" id="s1"><h2 id="t1">1. Choisis un mot de passe</h2>
+<form id="f1"><label for="m1">Mot de passe, 14 caractères minimum</label><input id="m1" type="password" autocomplete="new-password" minlength="14" maxlength="200" required>
+<label for="m2">Le même, une deuxième fois</label><input id="m2" type="password" autocomplete="new-password" required>
+<p class="aide">Garde-le dans ton gestionnaire de mots de passe et ne l'utilise nulle part ailleurs.</p><button>Continuer</button></form></section>
+<section class="cadre" id="s2" hidden><h2>2. Ajoute le code à usage unique</h2>
+<p>Scanne ce QR code avec l'appareil photo de ton iPhone (il l'ajoute dans Mots de passe) ou avec une appli d'authentification.</p>
+<div id="qr"></div><p><a class="lien" id="uri">Ajouter sur cet appareil</a><br>Ou tape cette clé : <code id="cle"></code></p>
+<form id="f2"><label for="c">Code à 6 chiffres affiché</label><input id="c" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required><button>Activer la connexion</button></form></section>
+<section class="cadre" id="s3" hidden><h2>Accès actif</h2><p id="adr"></p>
+<p class="aide">Consultation seule. Déconnexion après 30 minutes sans activité, et au bout de 12 heures dans tous les cas. Pour te déconnecter, ajoute <code>/deconnexion</code> à l'adresse.</p>
+<button class="sec" id="tous" type="button">Déconnecter tous les navigateurs</button><button class="sec" id="couper" type="button">Couper l'accès par internet</button>
+<h2>Dernières connexions</h2><ul id="journal"></ul></section>
+</main><script>
+const $ = (i) => document.getElementById(i)
+const dit = (m) => { $('err').hidden = !m; $('err').textContent = m || '' }
+async function api(p, corps) {
+  const r = await fetch('/api/internet' + p, corps === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) })
+  const j = await r.json(); if (!r.ok) throw new Error(typeof j.detail === 'string' ? j.detail : 'Demande refusée.'); return j
+}
+async function charge() {
+  const e = await api('')
+  $('danger').hidden = !e.funnel.danger; $('s3').hidden = !e.actif
+  $('t1').textContent = e.actif ? 'Changer le mot de passe et le code' : '1. Choisis un mot de passe'
+  $('etat').textContent = !e.actif ? 'Rien n\'est ouvert : la connexion protégée n\'est pas active.' : e.funnel.ouvert ? 'La connexion protégée est active et Braquet est accessible par internet.' : 'La connexion protégée est prête, mais Braquet n\'est pas encore accessible par internet.'
+  $('adr').replaceChildren()
+  if (e.funnel.adresse) { const a = document.createElement('a'); a.href = a.textContent = e.funnel.adresse; a.className = 'lien'; $('adr').append('Ton adresse : ', a) }
+  else $('adr').textContent = 'Dernière étape : reviens dans la fenêtre internet.bat du PC et appuie sur une touche.'
+  $('journal').replaceChildren(...(e.journal.length ? e.journal : [null]).map((x) => { const li = document.createElement('li'); li.textContent = x ? new Date(x.date).toLocaleString('fr-FR') + ', adresse ' + x.adresse : 'Aucune pour l\'instant.'; return li }))
+}
+const fait = (f) => async (ev) => { ev?.preventDefault(); dit(''); try { await f() } catch (e) { dit(e.message) } }
+$('f1').onsubmit = fait(async () => {
+  if ($('m1').value !== $('m2').value) throw new Error('Les deux mots de passe sont différents.')
+  const r = await api('/preparer', { mot_de_passe: $('m1').value })
+  $('m1').value = $('m2').value = ''; $('cle').textContent = r.secret; $('uri').href = r.uri; $('qr').innerHTML = r.qr || ''
+  $('s1').hidden = true; $('s2').hidden = false; $('c').focus()
+})
+$('f2').onsubmit = fait(async () => { await api('/confirmer', { code: $('c').value }); $('c').value = ''; $('qr').innerHTML = ''; $('cle').textContent = ''; $('uri').removeAttribute('href'); $('s2').hidden = true; $('s1').hidden = false; await charge() })
+$('tous').onclick = fait(async () => { await api('/deconnecter', {}); await charge() })
+$('couper').onclick = fait(async () => { await api('/couper', {}); await charge() })
+fait(charge)()
+</script></body></html>
